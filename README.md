@@ -22,9 +22,15 @@ APK debug được tạo tại `app/build/outputs/apk/debug/app-debug.apk`.
 
 - Chuyển đổi nội dung học tiếng Nhật và tiếng Anh.
 - Học từ vựng, luyện viết bằng thao tác vẽ, học theo chủ đề, ôn tập và làm quiz.
-- Lộ trình tiếng Nhật theo thứ tự: Hiragana cơ bản và âm ghép, Katakana cơ bản và âm ghép, từ ghép, từ vựng, chủ đề, ôn tập và bài kiểm tra.
+- Lộ trình tiếng Nhật theo thứ tự: học bảng và luyện viết Hiragana, âm ghép, học bảng và luyện viết Katakana, âm ghép, từ ghép, từ vựng, chủ đề, ôn tập trắc nghiệm và bài kiểm tra.
 - Bảng Hiragana/Katakana có cách đọc romaji, cùng thẻ ôn tập; tiến độ mở khóa bài tiếp theo được lưu trên thiết bị.
+- Chạm vào kana trong bảng hoặc thẻ ôn để nghe phát âm tiếng Nhật bằng TextToSpeech của thiết bị.
+- Bài luyện viết kana có hoạt ảnh thứ tự nét và ước lượng độ chính xác dựa trên số lượng, hình dạng, hướng và thứ tự nét.
 - Bottom navigation, menu nhanh, cài đặt và animation chuyển màn hình.
+
+## Dữ liệu thứ tự nét kana
+
+`app/src/main/assets/kana_strokes.json` chứa đường nét của 46 Hiragana và 46 Katakana cơ bản, được chuyển đổi từ [KanjiVG](https://github.com/KanjiVG/kanjivg). Dữ liệu của Ulrich Apel được phân phối theo [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); các đường dẫn đã chuyển đổi trong ứng dụng cũng tuân theo giấy phép này. Điểm luyện viết là ước lượng cục bộ từ đường vẽ, không phải đánh giá chữ viết tay bằng mô hình nhận dạng.
 
 ## Cấu trúc
 

@@ -49,14 +49,18 @@ public class InMemoryLearningRepositoryTest {
     @Test
     public void japaneseRoadmapUnlocksOneLessonAtATime() {
         InMemoryLearningRepository repository = new InMemoryLearningRepository();
-        assertEquals(9, repository.getStudyUnits("ja").size());
+        assertEquals(11, repository.getStudyUnits("ja").size());
         assertTrue(repository.isStudyUnitUnlocked("ja", "hiragana-basic-ja"));
-        assertFalse(repository.isStudyUnitUnlocked("ja", "hiragana-sounds-ja"));
+        assertFalse(repository.isStudyUnitUnlocked("ja", "hiragana-writing-ja"));
+        assertEquals(StudyMode.WRITING, repository.getStudyUnits("ja").get(1).getMode());
+        assertEquals("katakana-writing-ja", repository.getStudyUnits("ja").get(4).getId());
 
-        repository.markUnitCompleted("ja", "hiragana-sounds-ja");
-        assertFalse(repository.isStudyUnitCompleted("ja", "hiragana-sounds-ja"));
+        repository.markUnitCompleted("ja", "hiragana-writing-ja");
+        assertFalse(repository.isStudyUnitCompleted("ja", "hiragana-writing-ja"));
         repository.markUnitCompleted("ja", "hiragana-basic-ja");
 
+        assertTrue(repository.isStudyUnitUnlocked("ja", "hiragana-writing-ja"));
+        repository.markUnitCompleted("ja", "hiragana-writing-ja");
         assertTrue(repository.isStudyUnitUnlocked("ja", "hiragana-sounds-ja"));
         assertFalse(repository.isStudyUnitUnlocked("ja", "katakana-basic-ja"));
     }

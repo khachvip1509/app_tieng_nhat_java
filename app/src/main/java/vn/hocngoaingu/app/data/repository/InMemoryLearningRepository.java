@@ -45,14 +45,16 @@ public final class InMemoryLearningRepository implements LearningRepository {
         if ("ja".equals(suffix)) {
             return Arrays.asList(
                     new StudyUnit("hiragana-basic-ja", "1. Hiragana cơ bản", "46 chữ · nguyên âm và các hàng K/S/T/N/H/M/Y/R/W", StudyMode.KANA),
-                    new StudyUnit("hiragana-sounds-ja", "2. Hiragana âm đục & âm ghép", "が・ぱ・きゃ và các biến thể", StudyMode.KANA),
-                    new StudyUnit("katakana-basic-ja", "3. Katakana cơ bản", "46 chữ · nhận diện từ mượn", StudyMode.KANA),
-                    new StudyUnit("katakana-sounds-ja", "4. Katakana âm đục & âm ghép", "ガ・パ・キャ và các biến thể", StudyMode.KANA),
-                    new StudyUnit("compound-ja", "5. Từ mới ghép", "Từ ghép kanji thông dụng", StudyMode.COMPOUND_VOCABULARY),
-                    new StudyUnit("vocab-ja", "6. Từ vựng N5", "Từ cơ bản và cách đọc", StudyMode.VOCABULARY),
-                    new StudyUnit("topic-ja", "7. Học theo chủ đề", "Chào hỏi, du lịch, ăn uống", StudyMode.TOPICS),
-                    new StudyUnit("review-ja", "8. Ôn tập", "Ôn chữ kana và từ mới", StudyMode.REVIEW),
-                    new StudyUnit("exam-ja", "9. Bài kiểm tra", "Kiểm tra kiến thức đã học", StudyMode.EXAM)
+                    new StudyUnit("hiragana-writing-ja", "2. Luyện viết Hiragana", "Tập viết lần lượt 46 chữ cơ bản", StudyMode.WRITING),
+                    new StudyUnit("hiragana-sounds-ja", "3. Hiragana âm đục & âm ghép", "が・ぱ・きゃ và các biến thể", StudyMode.KANA),
+                    new StudyUnit("katakana-basic-ja", "4. Katakana cơ bản", "46 chữ · nhận diện từ mượn", StudyMode.KANA),
+                    new StudyUnit("katakana-writing-ja", "5. Luyện viết Katakana", "Tập viết lần lượt 46 chữ cơ bản", StudyMode.WRITING),
+                    new StudyUnit("katakana-sounds-ja", "6. Katakana âm đục & âm ghép", "ガ・パ・キャ và các biến thể", StudyMode.KANA),
+                    new StudyUnit("compound-ja", "7. Từ mới ghép", "Từ ghép kanji thông dụng", StudyMode.COMPOUND_VOCABULARY),
+                    new StudyUnit("vocab-ja", "8. Từ vựng N5", "Từ cơ bản và cách đọc", StudyMode.VOCABULARY),
+                    new StudyUnit("topic-ja", "9. Học theo chủ đề", "Chào hỏi, du lịch, ăn uống", StudyMode.TOPICS),
+                    new StudyUnit("review-ja", "10. Ôn tập", "Ôn kana và làm câu hỏi chọn đáp án", StudyMode.REVIEW),
+                    new StudyUnit("exam-ja", "11. Bài kiểm tra", "Kiểm tra kiến thức đã học", StudyMode.EXAM)
             );
         }
         return Arrays.asList(

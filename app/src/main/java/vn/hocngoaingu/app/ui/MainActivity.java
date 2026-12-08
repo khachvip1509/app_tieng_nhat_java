@@ -1,8 +1,11 @@
 package vn.hocngoaingu.app.ui;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.Log;
+import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
@@ -23,7 +26,11 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
+import org.json.JSONException;
+
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -55,9 +62,20 @@ public final class MainActivity extends AppCompatActivity {
     private boolean kanaReviewMode;
     private boolean kanaAnswerVisible;
     private int kanaReviewIndex;
+    private boolean kanaQuizMode;
+    private boolean kanaQuizAnswered;
+    private int kanaQuizQuestionIndex;
+    private int kanaQuizCorrectCount;
+    private String selectedKanaQuizAnswer = "";
+    private int writingKanaIndex;
     private int examQuestionIndex;
     private int examScore;
     private int examQuestionCount;
+    private KanaStrokeCatalog kanaStrokeCatalog;
+    private boolean kanaStrokeCatalogLoadAttempted;
+    private TextToSpeech japaneseTextToSpeech;
+    private boolean japaneseVoiceReady;
+    private boolean japaneseVoiceUnavailable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +87,7 @@ public final class MainActivity extends AppCompatActivity {
                         getApplicationContext(), new InMemoryLearningRepository()))
         ).get(LearningViewModel.class);
 
+        initializeJapaneseSpeech();
         buildShell();
         viewModel.getLanguageCode().observe(this, code -> render());
         viewModel.getCompletedCount().observe(this, count -> {
@@ -328,6 +347,8 @@ public final class MainActivity extends AppCompatActivity {
             addSectionTitle("Ôn bảng chữ kana", null, null);
             addSimpleCard("あ", "Ôn Hiragana", "Luyện nhận diện và cách đọc", () -> openKanaReview(KanaScript.HIRAGANA));
             addSimpleCard("ア", "Ôn Katakana", "Luyện nhận diện và cách đọc", () -> openKanaReview(KanaScript.KATAKANA));
+            addSimpleCard("✓", "Ôn tập chọn đáp án đúng",
+                    "Luyện nhận diện kana qua 10 câu trắc nghiệm", () -> openMode(StudyMode.REVIEW));
         }
         addStatCard("Từ đã ghi nhớ", String.valueOf(Math.max(12, valueOrZero(viewModel.getCompletedCount().getValue()) * 8)), "Tăng dần qua mỗi buổi học", "✦");
         addStatCard("Bài học hoàn thành", String.valueOf(valueOrZero(viewModel.getCompletedCount().getValue())), "Tiến độ trong ngôn ngữ đang học", "✓");
@@ -381,6 +402,7 @@ public final class MainActivity extends AppCompatActivity {
                     : "Bảng 46 chữ cơ bản theo thứ tự hàng nguyên âm.",
                     14, COLOR_MUTED, false, 0, 8);
         }
+        addText(getString(R.string.kana_table_audio_hint), 13, COLOR_PRIMARY, true, 0, 8);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -455,20 +477,24 @@ public final class MainActivity extends AppCompatActivity {
     private View kanaCell(KanaEntry entry) {
         MaterialCardView cell = card(Color.WHITE);
         cell.setRadius(dp(12));
-        LinearLayout content = vertical(0, dp(8), 0, dp(7));
-        TextView character = text(entry.getCharacter(), 23, COLOR_TEXT, true);
-        character.setGravity(Gravity.CENTER);
-        content.addView(character, fullWidth(34, 0, 0));
+        LinearLayout content = vertical(0, dp(4), 0, dp(4));
+        KanaGlyphView character = new KanaGlyphView(this, entry.getCharacter(), 22,
+                COLOR_TEXT, true);
+        content.addView(character, fullWidth(44, 0, 0));
         TextView reading = text(entry.getRomaji(), 11, COLOR_MUTED, false);
         reading.setGravity(Gravity.CENTER);
-        content.addView(reading, fullWidth(20, 0, 0));
+        content.addView(reading, fullWidth(24, 0, 0));
         cell.addView(content);
-        cell.setContentDescription(entry.getCharacter() + ", " + entry.getRomaji());
+        cell.setClickable(true);
+        cell.setFocusable(true);
+        cell.setContentDescription(getString(R.string.kana_cell_content_description,
+                entry.getCharacter(), entry.getRomaji()));
+        cell.setOnClickListener(v -> speakKana(entry.getCharacter()));
         return cell;
     }
 
     private LinearLayout.LayoutParams kanaCellParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(68), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(80), 1f);
         params.leftMargin = dp(2);
         params.rightMargin = dp(2);
         return params;
@@ -485,10 +511,15 @@ public final class MainActivity extends AppCompatActivity {
         KanaEntry entry = entries.get(kanaReviewIndex);
         addText("THẺ " + (kanaReviewIndex + 1) + " / " + entries.size(), 12, COLOR_PRIMARY, true, 0, 10);
         MaterialCardView card = card(Color.WHITE);
-        LinearLayout content = vertical(dp(16), dp(28), dp(16), dp(24));
-        TextView character = text(entry.getCharacter(), 76, COLOR_TEXT, true);
-        character.setGravity(Gravity.CENTER);
-        content.addView(character, fullWidth(130, 0, 0));
+        LinearLayout content = vertical(dp(16), dp(24), dp(16), dp(24));
+        KanaGlyphView character = new KanaGlyphView(this, entry.getCharacter(), 76,
+                COLOR_TEXT, true);
+        character.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        character.setClickable(true);
+        character.setFocusable(true);
+        character.setContentDescription(getString(R.string.kana_audio_hint, entry.getCharacter()));
+        character.setOnClickListener(v -> speakKana(entry.getCharacter()));
+        content.addView(character, fullWidth(156, 0, 0));
         if (kanaAnswerVisible) {
             TextView answer = text(entry.getRomaji(), 24, COLOR_PRIMARY, true);
             answer.setGravity(Gravity.CENTER);
@@ -500,6 +531,8 @@ public final class MainActivity extends AppCompatActivity {
         }
         card.addView(content);
         addCard(card, 0, 16);
+        addText(getString(R.string.kana_audio_hint, entry.getCharacter()),
+                13, COLOR_MUTED, false, 0, 8);
         MaterialButton reveal = outlinedButton(kanaAnswerVisible ? "Ẩn cách đọc" : "Hiện cách đọc");
         pageContent.addView(reveal, fullWidth(50, 0, 10));
         reveal.setOnClickListener(v -> {
@@ -564,6 +597,7 @@ public final class MainActivity extends AppCompatActivity {
     private void openKanaReview(KanaScript script) {
         selectedMode = StudyMode.KANA;
         selectedStudyUnitId = "kana-review-" + script.name().toLowerCase(Locale.ROOT);
+        kanaQuizMode = false;
         kanaReviewMode = true;
         kanaReviewIndex = 0;
         kanaAnswerVisible = false;
@@ -576,8 +610,10 @@ public final class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Hoàn thành chặng trước để mở bài này.", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (!unit.getId().equals(selectedStudyUnitId)) writingKanaIndex = 0;
         selectedStudyUnitId = unit.getId();
         selectedMode = unit.getMode();
+        kanaQuizMode = false;
         kanaReviewMode = false;
         kanaReviewIndex = 0;
         navigate(Screen.MODE);
@@ -629,6 +665,11 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderWriting() {
+        if ("ja".equals(currentLanguageCode())
+                && selectedStudyUnitId.endsWith("-writing-ja")) {
+            renderKanaWriting();
+            return;
+        }
         LanguageOption language = viewModel.getCurrentLanguage();
         addText("Quan sát mẫu, sau đó dùng ngón tay luyện viết.", 14, COLOR_MUTED, false, 0, 12);
         MaterialCardView practiceCard = card(Color.WHITE);
@@ -652,6 +693,78 @@ public final class MainActivity extends AppCompatActivity {
         addCompleteButton();
     }
 
+    private void renderKanaWriting() {
+        KanaScript script = selectedStudyUnitId.startsWith("katakana")
+                ? KanaScript.KATAKANA : KanaScript.HIRAGANA;
+        List<KanaEntry> entries = viewModel.getKanaTable(script, false);
+        writingKanaIndex = Math.min(writingKanaIndex, entries.size() - 1);
+        KanaEntry entry = entries.get(writingKanaIndex);
+        List<String> strokePaths = getKanaStrokePaths(entry.getCharacter());
+        if (strokePaths == null || strokePaths.isEmpty()) {
+            addText("Không tải được dữ liệu hướng dẫn nét cho chữ này. Hãy thử mở lại bài học.",
+                    14, COLOR_MUTED, false, 0, 12);
+            return;
+        }
+        addText(script.getName() + " · chữ " + (writingKanaIndex + 1) + " / " + entries.size(),
+                17, COLOR_TEXT, true, 0, 4);
+        addText("Xem thứ tự nét, sau đó viết lại bằng ngón tay.", 14, COLOR_MUTED, false, 0, 12);
+
+        MaterialCardView practiceCard = card(Color.WHITE);
+        LinearLayout content = vertical(dp(12), dp(12), dp(12), dp(12));
+        TracePracticeView trace = new TracePracticeView(this);
+        trace.setSample(entry.getCharacter());
+        trace.setStrokeData(strokePaths);
+        content.addView(trace, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(270)));
+        TextView hint = text(getString(R.string.writing_sample_hint, entry.getRomaji()),
+                15, COLOR_MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        content.addView(hint, fullWidth(36, 0, 0));
+        TextView assessment = text("Viết thử để xem thứ tự nét và độ chính xác.", 13,
+                COLOR_MUTED, false);
+        assessment.setGravity(Gravity.CENTER);
+        content.addView(assessment, fullWidth(40, 4, 0));
+        trace.setOnAssessmentListener(result -> {
+            assessment.setText("Nét: " + result.getWrittenStrokeCount() + "/"
+                    + result.getExpectedStrokeCount() + " · đúng thứ tự: "
+                    + result.getCorrectInOrderCount() + "/"
+                    + result.getExpectedStrokeCount() + " · độ chính xác: "
+                    + result.getAccuracyPercent() + "%");
+        });
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton guide = outlinedButton("Hướng dẫn nét");
+        MaterialButton clear = outlinedButton("Xóa nét");
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        actions.addView(guide, actionParams);
+        LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        clearParams.leftMargin = dp(8);
+        actions.addView(clear, clearParams);
+        content.addView(actions, fullWidth(48, 4, 0));
+        guide.setOnClickListener(v -> trace.playStrokeOrder());
+        clear.setOnClickListener(v -> trace.clear());
+        practiceCard.addView(content);
+        addCard(practiceCard, 0, 14);
+        addText("Điểm là ước lượng dựa trên hình dạng, hướng và thứ tự nét.",
+                12, COLOR_MUTED, false, 0, 8);
+
+        String actionLabel = writingKanaIndex == entries.size() - 1
+                ? "Hoàn tất luyện viết" : "Chữ tiếp theo";
+        MaterialButton next = primaryButton(actionLabel);
+        pageContent.addView(next, fullWidth(52, 4, 12));
+        next.setOnClickListener(v -> {
+            if (writingKanaIndex < entries.size() - 1) {
+                writingKanaIndex++;
+                render();
+            } else {
+                viewModel.completeUnit(selectedStudyUnitId);
+                Toast.makeText(this, "Đã hoàn thành phần luyện viết.", Toast.LENGTH_SHORT).show();
+                navigate(Screen.LEARN);
+            }
+        });
+    }
+
     private void renderTopics() {
         addText("Chọn tình huống gần gũi để học từ và mẫu câu.", 14, COLOR_MUTED, false, 0, 12);
         String[] topics = {"Chào hỏi & làm quen", "Du lịch & phương hướng", "Món ăn & gọi món", "Mua sắm hàng ngày"};
@@ -670,10 +783,148 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderReviewMode() {
+        if ("ja".equals(currentLanguageCode())) {
+            if (kanaQuizMode) {
+                renderKanaQuiz();
+                return;
+            }
+            addText("Ôn Hiragana và Katakana, sau đó làm bài chọn cách đọc đúng.",
+                    15, COLOR_MUTED, false, 0, 14);
+            addSimpleCard("あ", "Ôn Hiragana", "Lật thẻ để tự kiểm tra cách đọc",
+                    () -> openKanaReview(KanaScript.HIRAGANA));
+            addSimpleCard("ア", "Ôn Katakana", "Lật thẻ để tự kiểm tra cách đọc",
+                    () -> openKanaReview(KanaScript.KATAKANA));
+            addSimpleCard("✓", "Bắt đầu trắc nghiệm kana",
+                    "10 câu · chọn romaji đúng cho từng chữ", this::startKanaQuiz);
+            return;
+        }
         addText("Ôn lại những từ đã học gần đây.", 15, COLOR_MUTED, false, 0, 14);
         addModeCard(StudyMode.VOCABULARY, "Ôn 5 từ vựng gần nhất", () -> openMode(StudyMode.VOCABULARY));
         addModeCard(StudyMode.WRITING, "Luyện lại các từ viết chưa chuẩn", () -> openMode(StudyMode.WRITING));
         addCompleteButton();
+    }
+
+    private void startKanaQuiz() {
+        kanaQuizMode = true;
+        kanaQuizAnswered = false;
+        kanaQuizQuestionIndex = 0;
+        kanaQuizCorrectCount = 0;
+        selectedKanaQuizAnswer = "";
+        render();
+    }
+
+    private void renderKanaQuiz() {
+        List<KanaEntry> entries = getAllKana(KanaScript.HIRAGANA);
+        entries.addAll(getAllKana(KanaScript.KATAKANA));
+        final int questionCount = 10;
+        if (kanaQuizQuestionIndex >= questionCount) {
+            renderKanaQuizResult(questionCount);
+            return;
+        }
+
+        int targetIndex = (kanaQuizQuestionIndex * 13) % entries.size();
+        KanaEntry question = entries.get(targetIndex);
+        List<String> choices = createKanaQuizChoices(entries, targetIndex);
+        addText("CÂU " + (kanaQuizQuestionIndex + 1) + " / " + questionCount,
+                12, COLOR_PRIMARY, true, 0, 8);
+        MaterialCardView prompt = card(Color.WHITE);
+        LinearLayout promptContent = vertical(dp(16), dp(18), dp(16), dp(18));
+        KanaGlyphView character = new KanaGlyphView(this, question.getCharacter(), 60,
+                COLOR_TEXT, true);
+        character.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        character.setClickable(true);
+        character.setFocusable(true);
+        character.setContentDescription(getString(R.string.kana_audio_hint,
+                question.getCharacter()));
+        character.setOnClickListener(v -> speakKana(question.getCharacter()));
+        promptContent.addView(character, fullWidth(120, 0, 0));
+        TextView instruction = text("Chọn cách đọc đúng", 15, COLOR_MUTED, false);
+        instruction.setGravity(Gravity.CENTER);
+        promptContent.addView(instruction, fullWidth(36, 4, 0));
+        prompt.addView(promptContent);
+        addCard(prompt, 0, 14);
+
+        for (String answer : choices) {
+            MaterialButton choice = outlinedButton(answer);
+            choice.setTextSize(17);
+            choice.setEnabled(!kanaQuizAnswered);
+            if (kanaQuizAnswered && answer.equals(question.getRomaji())) {
+                choice.setTextColor(Color.rgb(31, 125, 87));
+                choice.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.rgb(31, 125, 87)));
+            } else if (kanaQuizAnswered && answer.equals(selectedKanaQuizAnswer)) {
+                choice.setTextColor(Color.rgb(190, 50, 50));
+                choice.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.rgb(190, 50, 50)));
+            }
+            pageContent.addView(choice, fullWidth(54, 0, 9));
+            choice.setOnClickListener(v -> {
+                if (kanaQuizAnswered) return;
+                selectedKanaQuizAnswer = answer;
+                kanaQuizAnswered = true;
+                if (question.getRomaji().equals(answer)) kanaQuizCorrectCount++;
+                render();
+            });
+        }
+
+        if (kanaQuizAnswered) {
+            boolean correct = question.getRomaji().equals(selectedKanaQuizAnswer);
+            addText(correct ? "Chính xác!" : "Đáp án đúng: " + question.getRomaji(),
+                    15, correct ? Color.rgb(31, 125, 87) : Color.rgb(190, 50, 50),
+                    true, 4, 8);
+            MaterialButton next = primaryButton(kanaQuizQuestionIndex == questionCount - 1
+                    ? "Xem kết quả" : "Câu tiếp theo");
+            pageContent.addView(next, fullWidth(52, 0, 12));
+            next.setOnClickListener(v -> {
+                kanaQuizQuestionIndex++;
+                kanaQuizAnswered = false;
+                selectedKanaQuizAnswer = "";
+                render();
+            });
+        }
+    }
+
+    private List<String> createKanaQuizChoices(List<KanaEntry> entries, int targetIndex) {
+        List<String> choices = new ArrayList<>();
+        choices.add(entries.get(targetIndex).getRomaji());
+        for (int offset = 1; choices.size() < 4; offset++) {
+            int candidateIndex = (targetIndex + offset * 5) % entries.size();
+            String candidate = entries.get(candidateIndex).getRomaji();
+            if (!choices.contains(candidate)) choices.add(candidate);
+        }
+        Collections.rotate(choices, kanaQuizQuestionIndex % choices.size());
+        return choices;
+    }
+
+    private void renderKanaQuizResult(int questionCount) {
+        addText("Hoàn thành phần ôn tập", 22, COLOR_TEXT, true, 0, 8);
+        addText("Bạn chọn đúng " + kanaQuizCorrectCount + " / " + questionCount + " câu.",
+                16, COLOR_MUTED, false, 0, 16);
+        MaterialCardView scoreCard = card(0xFFEAE8FF);
+        TextView score = text(kanaQuizCorrectCount + " / " + questionCount,
+                42, COLOR_PRIMARY, true);
+        score.setGravity(Gravity.CENTER);
+        scoreCard.addView(score, fullWidth(140, 8, 8));
+        addCard(scoreCard, 0, 16);
+
+        MaterialButton retry = outlinedButton("Làm lại");
+        pageContent.addView(retry, fullWidth(50, 0, 10));
+        retry.setOnClickListener(v -> startKanaQuiz());
+
+        MaterialButton finish = primaryButton("Quay lại ôn tập");
+        pageContent.addView(finish, fullWidth(52, 0, 10));
+        finish.setOnClickListener(v -> {
+            kanaQuizMode = false;
+            render();
+        });
+
+        if ("review-ja".equals(selectedStudyUnitId)) {
+            MaterialButton complete = primaryButton("Hoàn thành chặng ôn tập");
+            pageContent.addView(complete, fullWidth(52, 0, 12));
+            complete.setOnClickListener(v -> {
+                viewModel.completeUnit(selectedStudyUnitId);
+                Toast.makeText(this, "Đã mở khóa chặng tiếp theo.", Toast.LENGTH_SHORT).show();
+                navigate(Screen.LEARN);
+            });
+        }
     }
 
     private void renderExam() {
@@ -934,6 +1185,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void openMode(StudyMode mode) {
+        kanaQuizMode = false;
         if ("ja".equals(currentLanguageCode())) {
             for (StudyUnit unit : currentUnits()) {
                 if (unit.getMode() == mode) {
@@ -979,7 +1231,80 @@ public final class MainActivity extends AppCompatActivity {
         render();
     }
 
+    private List<String> getKanaStrokePaths(String kana) {
+        if (!kanaStrokeCatalogLoadAttempted) {
+            kanaStrokeCatalogLoadAttempted = true;
+            try {
+                kanaStrokeCatalog = KanaStrokeCatalog.load(getAssets());
+            } catch (IOException | JSONException exception) {
+                Log.e("Kotoba", "Unable to load kana stroke-order data", exception);
+                Toast.makeText(this, "Không tải được dữ liệu hướng dẫn nét kana.",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
+        if (kanaStrokeCatalog == null) return null;
+        List<String> paths = kanaStrokeCatalog.getStrokes(kana);
+        if (paths == null) {
+            Log.e("Kotoba", "No kana stroke paths found for " + kana);
+        }
+        return paths;
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void initializeJapaneseSpeech() {
+        japaneseTextToSpeech = new TextToSpeech(getApplicationContext(), status -> {
+            if (status != TextToSpeech.SUCCESS) {
+                japaneseVoiceUnavailable = true;
+                return;
+            }
+            int languageStatus = japaneseTextToSpeech.setLanguage(Locale.JAPAN);
+            japaneseVoiceUnavailable = languageStatus == TextToSpeech.LANG_MISSING_DATA
+                    || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED;
+            japaneseVoiceReady = !japaneseVoiceUnavailable;
+        });
+    }
+
+    private void speakKana(String kana) {
+        if (japaneseVoiceUnavailable) {
+            showJapaneseVoiceSetup();
+            return;
+        }
+        if (!japaneseVoiceReady || japaneseTextToSpeech == null) {
+            Toast.makeText(this, R.string.tts_initializing, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int result = japaneseTextToSpeech.speak(
+                kana,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "kana-" + System.nanoTime());
+        if (result == TextToSpeech.ERROR) {
+            Toast.makeText(this, R.string.tts_playback_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showJapaneseVoiceSetup() {
+        Intent installIntent = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.tts_japanese_unavailable_title)
+                .setMessage(R.string.tts_japanese_unavailable_message)
+                .setNegativeButton(R.string.close, null);
+        if (installIntent.resolveActivity(getPackageManager()) != null) {
+            dialog.setPositiveButton(R.string.tts_install_voice, (view, which) -> startActivity(installIntent));
+        }
+        dialog.show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (japaneseTextToSpeech != null) {
+            japaneseTextToSpeech.stop();
+            japaneseTextToSpeech.shutdown();
+            japaneseTextToSpeech = null;
+        }
+        super.onDestroy();
     }
 }

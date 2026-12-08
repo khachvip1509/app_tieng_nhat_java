@@ -3,6 +3,15 @@
     <string name="language_selector">%1$s  %2$s</string>
     <string name="writing_sample_hint">Mẫu: %1$s</string>
     <string name="home_learn_now">Học ngay</string>
+    <string name="kana_table_audio_hint">Chạm vào một chữ để nghe phát âm tiếng Nhật.</string>
+    <string name="kana_audio_hint">Chạm vào %1$s để nghe phát âm tiếng Nhật.</string>
+    <string name="kana_cell_content_description">Nghe phát âm %1$s, cách đọc %2$s</string>
+    <string name="tts_initializing">Đang khởi tạo giọng đọc tiếng Nhật.</string>
+    <string name="tts_playback_error">Không phát được âm thanh. Vui lòng thử lại.</string>
+    <string name="tts_japanese_unavailable_title">Chưa có giọng đọc tiếng Nhật</string>
+    <string name="tts_japanese_unavailable_message">Hãy cài dữ liệu giọng nói tiếng Nhật trong dịch vụ chuyển văn bản thành giọng nói của thiết bị, rồi thử lại.</string>
+    <string name="tts_install_voice">Cài dữ liệu giọng nói</string>
+    <string name="close">Đóng</string>
     <plurals name="completed_count">
         <item quantity="one">%1$d bài đã hoàn thành</item>
         <item quantity="other">%1$d bài đã hoàn thành</item>
