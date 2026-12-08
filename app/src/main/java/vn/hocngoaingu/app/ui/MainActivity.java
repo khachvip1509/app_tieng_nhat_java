@@ -49,6 +49,8 @@ public final class MainActivity extends AppCompatActivity {
     private static final int COLOR_TEXT = Color.rgb(32, 33, 42);
     private static final int COLOR_MUTED = Color.rgb(110, 112, 128);
     private static final int COLOR_BG = Color.rgb(247, 247, 251);
+    private static final int PHASE_KANA_QUIZ_QUESTION_COUNT = 10;
+    private static final int PHASE_KANA_QUIZ_PASSING_SCORE = 8;
 
     private enum Screen { HOME, LEARN, REVIEW, PROFILE, MODE, TOPICS, EXAM, SETTINGS }
 
@@ -67,6 +69,13 @@ public final class MainActivity extends AppCompatActivity {
     private int kanaQuizQuestionIndex;
     private int kanaQuizCorrectCount;
     private String selectedKanaQuizAnswer = "";
+    private boolean phaseKanaQuizMode;
+    private boolean phaseKanaQuizAnswered;
+    private int phaseKanaQuizQuestionIndex;
+    private int phaseKanaQuizCorrectCount;
+    private String selectedPhaseKanaQuizAnswer = "";
+    private String phaseKanaQuizUnitId = "";
+    private List<KanaEntry> phaseKanaQuizEntries = new ArrayList<>();
     private int writingKanaIndex;
     private int examQuestionIndex;
     private int examScore;
@@ -380,7 +389,8 @@ public final class MainActivity extends AppCompatActivity {
 
     private void renderMode() {
         addText(selectedMode.getDescription(), 15, COLOR_MUTED, false, 0, 16);
-        if (selectedMode == StudyMode.KANA) renderKanaLesson();
+        if (phaseKanaQuizMode) renderPhaseKanaQuiz();
+        else if (selectedMode == StudyMode.KANA) renderKanaLesson();
         else if (selectedMode == StudyMode.COMPOUND_VOCABULARY) renderCompoundVocabulary();
         else if (selectedMode == StudyMode.VOCABULARY) renderVocabulary();
         else if (selectedMode == StudyMode.WRITING) renderWriting();
@@ -434,7 +444,13 @@ public final class MainActivity extends AppCompatActivity {
             renderKanaChart(entries);
         }
 
-        if (!dedicatedReview) addLessonCompleteButton();
+        if (!dedicatedReview) {
+            addText("Đạt ít nhất 8/10 câu để mở chặng tiếp theo.",
+                    13, COLOR_MUTED, false, 8, 0);
+            MaterialButton check = primaryButton("Kiểm tra chặng này · 10 câu");
+            pageContent.addView(check, fullWidth(52, 4, 12));
+            check.setOnClickListener(v -> startPhaseKanaQuiz());
+        }
     }
 
     private void renderKanaChart(List<KanaEntry> entries) {
@@ -598,6 +614,7 @@ public final class MainActivity extends AppCompatActivity {
         selectedMode = StudyMode.KANA;
         selectedStudyUnitId = "kana-review-" + script.name().toLowerCase(Locale.ROOT);
         kanaQuizMode = false;
+        phaseKanaQuizMode = false;
         kanaReviewMode = true;
         kanaReviewIndex = 0;
         kanaAnswerVisible = false;
@@ -614,6 +631,7 @@ public final class MainActivity extends AppCompatActivity {
         selectedStudyUnitId = unit.getId();
         selectedMode = unit.getMode();
         kanaQuizMode = false;
+        phaseKanaQuizMode = false;
         kanaReviewMode = false;
         kanaReviewIndex = 0;
         navigate(Screen.MODE);
@@ -750,7 +768,7 @@ public final class MainActivity extends AppCompatActivity {
                 12, COLOR_MUTED, false, 0, 8);
 
         String actionLabel = writingKanaIndex == entries.size() - 1
-                ? "Hoàn tất luyện viết" : "Chữ tiếp theo";
+                ? "Kiểm tra chặng này · 10 câu" : "Chữ tiếp theo";
         MaterialButton next = primaryButton(actionLabel);
         pageContent.addView(next, fullWidth(52, 4, 12));
         next.setOnClickListener(v -> {
@@ -758,10 +776,160 @@ public final class MainActivity extends AppCompatActivity {
                 writingKanaIndex++;
                 render();
             } else {
-                viewModel.completeUnit(selectedStudyUnitId);
-                Toast.makeText(this, "Đã hoàn thành phần luyện viết.", Toast.LENGTH_SHORT).show();
-                navigate(Screen.LEARN);
+                startPhaseKanaQuiz();
             }
+        });
+    }
+
+    private void startPhaseKanaQuiz() {
+        boolean advancedOnly = selectedStudyUnitId.contains("-sounds-");
+        phaseKanaQuizEntries = new ArrayList<>(
+                viewModel.getKanaTable(selectedKanaScript(), advancedOnly));
+        if (phaseKanaQuizEntries.isEmpty()) {
+            Toast.makeText(this, "Phase này chưa có dữ liệu kana để kiểm tra.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        phaseKanaQuizUnitId = selectedStudyUnitId;
+        phaseKanaQuizMode = true;
+        phaseKanaQuizAnswered = false;
+        phaseKanaQuizQuestionIndex = 0;
+        phaseKanaQuizCorrectCount = 0;
+        selectedPhaseKanaQuizAnswer = "";
+        render();
+    }
+
+    private void renderPhaseKanaQuiz() {
+        if (!phaseQuizUnitIdMatchesCurrentPhase()) {
+            addText("Không tìm thấy phase kana cần kiểm tra.", 15, COLOR_MUTED, false, 0, 12);
+            return;
+        }
+        if (phaseKanaQuizQuestionIndex >= PHASE_KANA_QUIZ_QUESTION_COUNT) {
+            renderPhaseKanaQuizResult();
+            return;
+        }
+
+        boolean romajiToKana = phaseKanaQuizQuestionIndex % 2 == 1;
+        List<KanaEntry> questionPool = KanaPhaseQuizSupport.questionPool(
+                phaseKanaQuizEntries, romajiToKana);
+        int targetIndex = (phaseKanaQuizQuestionIndex * 7) % questionPool.size();
+        KanaEntry question = questionPool.get(targetIndex);
+        String correctAnswer = KanaPhaseQuizSupport.correctAnswer(question, romajiToKana);
+        List<String> choices = KanaPhaseQuizSupport.createChoices(
+                questionPool, targetIndex, romajiToKana, phaseKanaQuizQuestionIndex);
+
+        addText("KIỂM TRA " + (phaseKanaQuizQuestionIndex + 1) + " / "
+                        + PHASE_KANA_QUIZ_QUESTION_COUNT,
+                12, COLOR_PRIMARY, true, 0, 8);
+        addText("Đúng ít nhất 8/10 câu để mở phase tiếp theo.",
+                13, COLOR_MUTED, false, 0, 12);
+        MaterialCardView prompt = card(Color.WHITE);
+        LinearLayout promptContent = vertical(dp(16), dp(18), dp(16), dp(18));
+        if (romajiToKana) {
+            TextView romaji = text(question.getRomaji(), 38, COLOR_TEXT, true);
+            romaji.setGravity(Gravity.CENTER);
+            promptContent.addView(romaji, fullWidth(120, 0, 0));
+        } else {
+            KanaGlyphView character = new KanaGlyphView(this, question.getCharacter(),
+                    60, COLOR_TEXT, true);
+            character.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            character.setClickable(true);
+            character.setFocusable(true);
+            character.setContentDescription(getString(R.string.kana_audio_hint,
+                    question.getCharacter()));
+            character.setOnClickListener(v -> speakKana(question.getCharacter()));
+            promptContent.addView(character, fullWidth(120, 0, 0));
+        }
+        TextView instruction = text(romajiToKana
+                ? "Chọn chữ tiếng Nhật đúng" : "Chọn phiên âm đúng",
+                15, COLOR_MUTED, false);
+        instruction.setGravity(Gravity.CENTER);
+        promptContent.addView(instruction, fullWidth(36, 4, 0));
+        prompt.addView(promptContent);
+        addCard(prompt, 0, 14);
+
+        for (String answer : choices) {
+            MaterialButton choice = outlinedButton(answer);
+            choice.setTextSize(romajiToKana ? 22 : 17);
+            choice.setEnabled(!phaseKanaQuizAnswered);
+            if (phaseKanaQuizAnswered && answer.equals(correctAnswer)) {
+                choice.setTextColor(Color.rgb(31, 125, 87));
+                choice.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                        Color.rgb(31, 125, 87)));
+            } else if (phaseKanaQuizAnswered && answer.equals(selectedPhaseKanaQuizAnswer)) {
+                choice.setTextColor(Color.rgb(190, 50, 50));
+                choice.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                        Color.rgb(190, 50, 50)));
+            }
+            pageContent.addView(choice, fullWidth(58, 0, 9));
+            choice.setOnClickListener(v -> {
+                if (phaseKanaQuizAnswered) return;
+                selectedPhaseKanaQuizAnswer = answer;
+                phaseKanaQuizAnswered = true;
+                if (correctAnswer.equals(answer)) phaseKanaQuizCorrectCount++;
+                render();
+            });
+        }
+
+        if (phaseKanaQuizAnswered) {
+            boolean correct = correctAnswer.equals(selectedPhaseKanaQuizAnswer);
+            addText(correct ? "Chính xác!" : "Đáp án đúng: " + correctAnswer,
+                    15, correct ? Color.rgb(31, 125, 87) : Color.rgb(190, 50, 50),
+                    true, 4, 8);
+            MaterialButton next = primaryButton(
+                    phaseKanaQuizQuestionIndex == PHASE_KANA_QUIZ_QUESTION_COUNT - 1
+                            ? "Xem kết quả" : "Câu tiếp theo");
+            pageContent.addView(next, fullWidth(52, 0, 12));
+            next.setOnClickListener(v -> {
+                phaseKanaQuizQuestionIndex++;
+                phaseKanaQuizAnswered = false;
+                selectedPhaseKanaQuizAnswer = "";
+                render();
+            });
+        }
+    }
+
+    private boolean phaseQuizUnitIdMatchesCurrentPhase() {
+        return !phaseKanaQuizUnitId.isEmpty()
+                && phaseKanaQuizUnitId.equals(selectedStudyUnitId)
+                && !phaseKanaQuizEntries.isEmpty();
+    }
+
+    private void renderPhaseKanaQuizResult() {
+        boolean passed = phaseKanaQuizCorrectCount >= PHASE_KANA_QUIZ_PASSING_SCORE;
+        addText(passed ? "Đã đạt bài kiểm tra" : "Chưa đạt bài kiểm tra",
+                22, COLOR_TEXT, true, 0, 8);
+        addText("Bạn đúng " + phaseKanaQuizCorrectCount + " / "
+                        + PHASE_KANA_QUIZ_QUESTION_COUNT + " câu. Cần ít nhất "
+                        + PHASE_KANA_QUIZ_PASSING_SCORE + " câu đúng.",
+                16, COLOR_MUTED, false, 0, 16);
+        MaterialCardView result = card(passed ? 0xFFE7F5EE : 0xFFFFF0E8);
+        TextView score = text(phaseKanaQuizCorrectCount + " / "
+                + PHASE_KANA_QUIZ_QUESTION_COUNT, 36, COLOR_TEXT, true);
+        score.setGravity(Gravity.CENTER);
+        result.addView(score, fullWidth(140, 8, 8));
+        addCard(result, 0, 18);
+
+        if (passed) {
+            MaterialButton continueButton = primaryButton("Mở phase tiếp theo");
+            pageContent.addView(continueButton, fullWidth(52, 0, 10));
+            continueButton.setOnClickListener(v -> {
+                viewModel.completeUnit(phaseKanaQuizUnitId);
+                phaseKanaQuizMode = false;
+                Toast.makeText(this, "Đã mở khóa phase tiếp theo.", Toast.LENGTH_SHORT).show();
+                navigate(Screen.LEARN);
+            });
+        } else {
+            MaterialButton retry = primaryButton("Làm lại bài kiểm tra");
+            pageContent.addView(retry, fullWidth(52, 0, 10));
+            retry.setOnClickListener(v -> startPhaseKanaQuiz());
+        }
+
+        MaterialButton study = outlinedButton("Quay lại ôn phase này");
+        pageContent.addView(study, fullWidth(50, 0, 10));
+        study.setOnClickListener(v -> {
+            phaseKanaQuizMode = false;
+            render();
         });
     }
 

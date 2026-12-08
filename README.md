@@ -24,6 +24,7 @@ APK debug được tạo tại `app/build/outputs/apk/debug/app-debug.apk`.
 - Học từ vựng, luyện viết bằng thao tác vẽ, học theo chủ đề, ôn tập và làm quiz.
 - Lộ trình tiếng Nhật theo thứ tự: học bảng và luyện viết Hiragana, âm ghép, học bảng và luyện viết Katakana, âm ghép, từ ghép, từ vựng, chủ đề, ôn tập trắc nghiệm và bài kiểm tra.
 - Bảng Hiragana/Katakana có cách đọc romaji, cùng thẻ ôn tập; tiến độ mở khóa bài tiếp theo được lưu trên thiết bị.
+- Mỗi phase kana có bài kiểm tra 10 câu, luân phiên chọn romaji theo kana và chọn kana theo romaji; cần đúng ít nhất 8 câu để mở phase kế tiếp.
 - Chạm vào kana trong bảng hoặc thẻ ôn để nghe phát âm tiếng Nhật bằng TextToSpeech của thiết bị.
 - Bài luyện viết kana có hoạt ảnh thứ tự nét và ước lượng độ chính xác dựa trên số lượng, hình dạng, hướng và thứ tự nét.
 - Bottom navigation, menu nhanh, cài đặt và animation chuyển màn hình.
