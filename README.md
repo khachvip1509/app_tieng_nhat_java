@@ -26,6 +26,9 @@ APK debug được tạo tại `app/build/outputs/apk/debug/app-debug.apk`.
 - Bảng Hiragana/Katakana có cách đọc romaji, cùng thẻ ôn tập; tiến độ mở khóa bài tiếp theo được lưu trên thiết bị.
 - Mỗi phase kana có bài kiểm tra 10 câu, luân phiên chọn romaji theo kana và chọn kana theo romaji; cần đúng ít nhất 8 câu để mở phase kế tiếp.
 - Chạm vào kana trong bảng hoặc thẻ ôn để nghe phát âm tiếng Nhật bằng TextToSpeech của thiết bị.
+- Phần tiếng Anh có bốn hội thoại giao tiếp, mỗi bài 12 lượt với TTS tiếng Anh (en-US), phụ đề tiếng Anh và nút hiện/ẩn bản dịch theo từng câu.
+- Video giao tiếp mở kết quả tìm kiếm YouTube theo chủ đề; ứng dụng không tải hoặc sao chép video/phụ đề từ bên ngoài.
+- Bài hát tiếng Anh có lời và bản dịch theo từng câu; nội dung mẫu dùng các bài hát truyền thống thuộc phạm vi công cộng.
 - Bài luyện viết kana có hoạt ảnh thứ tự nét và ước lượng độ chính xác dựa trên số lượng, hình dạng, hướng và thứ tự nét.
 - Bottom navigation, menu nhanh, cài đặt và animation chuyển màn hình.
 
@@ -40,3 +43,5 @@ APK debug được tạo tại `app/build/outputs/apk/debug/app-debug.apk`.
 - `ui`: Activity, ViewModel, ViewModel factory và màn hình luyện viết.
 
 Thêm ngôn ngữ mới bằng cách đăng ký `LanguageOption` cùng bộ từ vựng và mẫu luyện viết trong repository; giao diện quiz và các luồng học dùng chung dữ liệu này.
+
+Nội dung hội thoại tiếng Anh mẫu do ứng dụng biên soạn. Video được tìm kiếm trực tiếp trên YouTube; lời bài hát mẫu được giới hạn ở các bài truyền thống thuộc phạm vi công cộng.

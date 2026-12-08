@@ -9,6 +9,7 @@ import org.junit.Test;
 
 import vn.hocngoaingu.app.data.model.StudyMode;
 import vn.hocngoaingu.app.data.model.KanaScript;
+import vn.hocngoaingu.app.data.model.EnglishLearningCatalog;
 
 public class InMemoryLearningRepositoryTest {
     @Test
@@ -80,5 +81,25 @@ public class InMemoryLearningRepositoryTest {
         assertEquals("にほんご · nihongo", repository.getCompoundVocabulary("ja").get(0).getHint());
         assertTrue(repository.getCompoundVocabulary("ja").get(0).getMeaning().contains("tiếng Nhật"));
         assertTrue(repository.getCompoundVocabulary("en").isEmpty());
+    }
+
+    @Test
+    public void englishCatalogProvidesSubtitledDialoguesVideosAndSongs() {
+        EnglishLearningCatalog catalog =
+                new InMemoryLearningRepository().getEnglishLearningCatalog();
+
+        assertEquals(4, catalog.getConversations().size());
+        for (EnglishLearningCatalog.ConversationTopic topic : catalog.getConversations()) {
+            assertEquals(12, topic.getLines().size());
+            assertTrue(topic.getLines().stream()
+                    .allMatch(line -> !line.getEnglish().isEmpty()
+                            && !line.getTranslation().isEmpty()));
+        }
+        assertTrue(catalog.getVideos().stream()
+                .allMatch(video -> video.getSearchQuery().contains("English")));
+        assertTrue(catalog.getSongs().stream()
+                .allMatch(song -> !song.getLines().isEmpty()
+                        && song.getLines().stream()
+                        .allMatch(line -> !line.getTranslation().isEmpty())));
     }
 }

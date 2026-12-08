@@ -10,6 +10,7 @@ import java.util.Set;
 
 import vn.hocngoaingu.app.data.model.KanaEntry;
 import vn.hocngoaingu.app.data.model.KanaScript;
+import vn.hocngoaingu.app.data.model.EnglishLearningCatalog;
 import vn.hocngoaingu.app.data.model.LanguageOption;
 import vn.hocngoaingu.app.data.model.StudyUnit;
 import vn.hocngoaingu.app.data.model.VocabularyItem;
@@ -45,6 +46,11 @@ public final class SharedPreferencesLearningRepository implements LearningReposi
     @Override
     public List<VocabularyItem> getCompoundVocabulary(String languageCode) {
         return contentRepository.getCompoundVocabulary(languageCode);
+    }
+
+    @Override
+    public EnglishLearningCatalog getEnglishLearningCatalog() {
+        return contentRepository.getEnglishLearningCatalog();
     }
 
     @Override

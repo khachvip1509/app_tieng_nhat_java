@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 
 import vn.hocngoaingu.app.data.model.LanguageOption;
+import vn.hocngoaingu.app.data.model.EnglishLearningCatalog;
 import vn.hocngoaingu.app.data.model.KanaEntry;
 import vn.hocngoaingu.app.data.model.KanaScript;
 import vn.hocngoaingu.app.data.model.StudyMode;
@@ -17,6 +18,7 @@ import vn.hocngoaingu.app.data.model.VocabularyItem;
 public final class InMemoryLearningRepository implements LearningRepository {
     private static final List<KanaEntry> HIRAGANA = createKanaTable(KanaScript.HIRAGANA);
     private static final List<KanaEntry> KATAKANA = createKanaTable(KanaScript.KATAKANA);
+    private final EnglishLearningCatalog englishLearningCatalog = createEnglishLearningCatalog();
     private final List<LanguageOption> languages = Collections.unmodifiableList(Arrays.asList(
             new LanguageOption("ja", "Tiếng Nhật", "日本語", "🇯🇵", "あ", "あ · a",
                     "Luyện viết kana và kanji cơ bản", Arrays.asList(
@@ -94,6 +96,11 @@ public final class InMemoryLearningRepository implements LearningRepository {
     }
 
     @Override
+    public EnglishLearningCatalog getEnglishLearningCatalog() {
+        return englishLearningCatalog;
+    }
+
+    @Override
     public int getCompletedCount(String languageCode) {
         int count = 0;
         for (String id : completedUnits) {
@@ -161,6 +168,122 @@ public final class InMemoryLearningRepository implements LearningRepository {
             }
         }
         return Collections.unmodifiableList(entries);
+    }
+
+    private static EnglishLearningCatalog createEnglishLearningCatalog() {
+        List<EnglishLearningCatalog.ConversationTopic> conversations = Arrays.asList(
+                new EnglishLearningCatalog.ConversationTopic("first-meeting",
+                        "Gặp gỡ lần đầu", "Làm quen trong lớp học tiếng Anh", "greeting",
+                        Arrays.asList(
+                                line("Alex", "Hi, is this seat taken?", "Chào bạn, chỗ này có ai ngồi chưa?"),
+                                line("Mia", "No, go ahead.", "Chưa, bạn cứ ngồi đi."),
+                                line("Alex", "Thanks. I'm Alex.", "Cảm ơn nhé. Mình là Alex."),
+                                line("Mia", "Nice to meet you, Alex. I'm Mia.", "Rất vui được gặp bạn, Alex. Mình là Mia."),
+                                line("Alex", "Are you new to the class?", "Bạn mới tham gia lớp này à?"),
+                                line("Mia", "Yes, I started today.", "Ừ, hôm nay là buổi đầu tiên của mình."),
+                                line("Alex", "What brings you here?", "Điều gì đưa bạn đến lớp học này vậy?"),
+                                line("Mia", "I want to feel more confident speaking English.", "Mình muốn tự tin hơn khi nói tiếng Anh."),
+                                line("Alex", "You're in the right place. Everyone is friendly.", "Bạn đến đúng chỗ rồi. Mọi người đều thân thiện."),
+                                line("Mia", "That's good to hear. Do you come here often?", "Nghe vậy mừng quá. Bạn thường đến đây không?"),
+                                line("Alex", "Every Tuesday and Thursday after work.", "Thứ Ba và thứ Năm nào mình cũng đến sau giờ làm."),
+                                line("Mia", "Great. Maybe we can practice together sometime.", "Hay quá. Hôm nào chúng ta có thể cùng luyện tập nhé.")
+                        )),
+                new EnglishLearningCatalog.ConversationTopic("at-the-cafe",
+                        "Gọi đồ ở quán cà phê", "Gọi món lịch sự và hỏi thêm về đồ uống", "cafe",
+                        Arrays.asList(
+                                line("Barista", "Hi there! What can I get for you?", "Xin chào! Tôi có thể giúp bạn gọi món gì?"),
+                                line("Customer", "Could I have a medium latte, please?", "Cho tôi một ly latte cỡ vừa nhé."),
+                                line("Barista", "Sure. Would you like it hot or iced?", "Được ạ. Bạn muốn uống nóng hay lạnh?"),
+                                line("Customer", "Iced, please. It's pretty warm today.", "Cho tôi loại lạnh nhé. Hôm nay khá nóng."),
+                                line("Barista", "Would you like any syrup in that?", "Bạn có muốn thêm si-rô không?"),
+                                line("Customer", "Just a little vanilla, please.", "Cho tôi một chút vani thôi nhé."),
+                                line("Barista", "No problem. Anything to eat?", "Không vấn đề gì. Bạn có muốn ăn gì không?"),
+                                line("Customer", "What do you recommend?", "Bạn gợi ý món nào vậy?"),
+                                line("Barista", "The blueberry muffin is really popular.", "Bánh muffin việt quất được nhiều người chọn lắm."),
+                                line("Customer", "That sounds good. I'll take one.", "Nghe hấp dẫn đấy. Cho tôi một cái."),
+                                line("Barista", "Your total is six dollars and fifty cents.", "Tổng cộng là sáu đô la năm mươi xu."),
+                                line("Customer", "Here you go. Thanks!", "Của bạn đây. Cảm ơn nhé!")
+                        )),
+                new EnglishLearningCatalog.ConversationTopic("asking-directions",
+                        "Hỏi đường", "Hỏi đường đến ga tàu và xác nhận lộ trình", "directions",
+                        Arrays.asList(
+                                line("Tourist", "Excuse me, could you help me?", "Xin lỗi, bạn có thể giúp tôi được không?"),
+                                line("Local", "Of course. Where are you trying to go?", "Tất nhiên rồi. Bạn đang muốn đến đâu?"),
+                                line("Tourist", "I'm looking for the central train station.", "Tôi đang tìm ga tàu trung tâm."),
+                                line("Local", "It's about a ten-minute walk from here.", "Từ đây đi bộ khoảng mười phút."),
+                                line("Tourist", "Should I go straight down this street?", "Tôi đi thẳng con phố này phải không?"),
+                                line("Local", "Yes. Go straight until you reach the traffic lights.", "Đúng vậy. Đi thẳng đến khi gặp đèn giao thông."),
+                                line("Tourist", "Then do I turn left?", "Sau đó tôi rẽ trái à?"),
+                                line("Local", "Exactly. The station will be on your right.", "Đúng rồi. Nhà ga sẽ ở bên phải bạn."),
+                                line("Tourist", "Is it easy to spot?", "Có dễ nhận ra không?"),
+                                line("Local", "Yes, it has a big glass entrance.", "Có, ga có lối vào bằng kính rất lớn."),
+                                line("Tourist", "Thanks for your help!", "Cảm ơn bạn đã giúp đỡ!"),
+                                line("Local", "You're welcome. Have a safe trip!", "Không có gì. Chúc bạn đi đường an toàn!")
+                        )),
+                new EnglishLearningCatalog.ConversationTopic("clothes-shopping",
+                        "Mua sắm quần áo", "Hỏi kích cỡ, thử đồ và thanh toán", "shopping",
+                        Arrays.asList(
+                                line("Customer", "Hi, I'm looking for a blue shirt.", "Xin chào, tôi đang tìm một chiếc áo sơ mi màu xanh."),
+                                line("Assistant", "Sure. Do you have a style in mind?", "Được ạ. Bạn muốn kiểu dáng nào?"),
+                                line("Customer", "Something simple for work.", "Một kiểu đơn giản để mặc đi làm."),
+                                line("Assistant", "How about this one? It's one of our best sellers.", "Chiếc này thì sao ạ? Đây là một trong những mẫu bán chạy nhất."),
+                                line("Customer", "I like it. Do you have it in a medium?", "Tôi thích chiếc này. Có cỡ vừa không?"),
+                                line("Assistant", "Let me check. Yes, here's a medium.", "Để tôi kiểm tra. Có ạ, đây là cỡ vừa."),
+                                line("Customer", "Can I try it on?", "Tôi có thể mặc thử không?"),
+                                line("Assistant", "Of course. The fitting rooms are right over there.", "Tất nhiên. Phòng thử đồ ở ngay đằng kia."),
+                                line("Customer", "It fits well. How much is it?", "Áo vừa vặn lắm. Giá bao nhiêu vậy?"),
+                                line("Assistant", "It's thirty dollars, and it's twenty percent off today.", "Áo giá ba mươi đô, hôm nay được giảm hai mươi phần trăm."),
+                                line("Customer", "Great, I'll take it.", "Tuyệt, tôi lấy chiếc này."),
+                                line("Assistant", "Would you like a bag with that?", "Bạn có cần túi đựng không ạ?")
+                        ))
+        );
+        List<EnglishLearningCatalog.VideoResource> videos = Arrays.asList(
+                new EnglishLearningCatalog.VideoResource("Tiếng Anh giao tiếp ở quán cà phê",
+                        "Hội thoại gọi đồ uống, phù hợp luyện nghe cơ bản",
+                        "beginner English conversation at a coffee shop with subtitles"),
+                new EnglishLearningCatalog.VideoResource("Tiếng Anh giao tiếp khi đi du lịch",
+                        "Hỏi đường, sân bay và các tình huống thường gặp",
+                        "English travel conversation asking for directions subtitles"),
+                new EnglishLearningCatalog.VideoResource("Tiếng Anh giao tiếp khi mua sắm",
+                        "Luyện nghe hội thoại về giá cả và chọn kích cỡ",
+                        "English shopping conversation asking price size subtitles"),
+                new EnglishLearningCatalog.VideoResource("Hội thoại tiếng Anh hàng ngày",
+                        "Các mẫu hội thoại ngắn cho người mới bắt đầu",
+                        "daily English conversation for beginners with subtitles")
+        );
+        List<EnglishLearningCatalog.Song> songs = Arrays.asList(
+                new EnglishLearningCatalog.Song("Twinkle, Twinkle, Little Star",
+                        "Bài hát thiếu nhi truyền thống, lời bài hát thuộc phạm vi công cộng",
+                        "Twinkle Twinkle Little Star lyrics subtitles song",
+                        Arrays.asList(
+                                lyric("Twinkle, twinkle, little star,", "Lấp lánh, lấp lánh, ngôi sao nhỏ,"),
+                                lyric("How I wonder what you are!", "Tôi tự hỏi bạn là gì!"),
+                                lyric("Up above the world so high,", "Ở trên cao phía trên thế gian,"),
+                                lyric("Like a diamond in the sky.", "Tựa như viên kim cương trên bầu trời."),
+                                lyric("Twinkle, twinkle, little star,", "Lấp lánh, lấp lánh, ngôi sao nhỏ,"),
+                                lyric("How I wonder what you are!", "Tôi tự hỏi bạn là gì!")
+                        )),
+                new EnglishLearningCatalog.Song("Row, Row, Row Your Boat",
+                        "Bài hát dân gian thiếu nhi truyền thống, lời bài hát thuộc phạm vi công cộng",
+                        "Row Row Row Your Boat lyrics subtitles song",
+                        Arrays.asList(
+                                lyric("Row, row, row your boat,", "Chèo, chèo, chèo thuyền của bạn,"),
+                                lyric("Gently down the stream.", "Nhẹ nhàng xuôi theo dòng suối."),
+                                lyric("Merrily, merrily, merrily, merrily,", "Vui vẻ, vui vẻ, vui vẻ, vui vẻ,"),
+                                lyric("Life is but a dream.", "Cuộc đời tựa như một giấc mơ.")
+                        ))
+        );
+        return new EnglishLearningCatalog(conversations, videos, songs);
+    }
+
+    private static EnglishLearningCatalog.DialogueLine line(
+            String speaker, String english, String translation) {
+        return new EnglishLearningCatalog.DialogueLine(speaker, english, translation);
+    }
+
+    private static EnglishLearningCatalog.SongLine lyric(
+            String english, String translation) {
+        return new EnglishLearningCatalog.SongLine(english, translation);
     }
 
     private static void addRow(List<KanaEntry> entries, String section, String row, boolean hiragana,

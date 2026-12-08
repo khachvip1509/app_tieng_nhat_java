@@ -1,14 +1,18 @@
 package vn.hocngoaingu.app.ui;
 
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
@@ -35,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 
 import vn.hocngoaingu.app.R;
+import vn.hocngoaingu.app.data.model.EnglishLearningCatalog;
 import vn.hocngoaingu.app.data.model.LanguageOption;
 import vn.hocngoaingu.app.data.model.KanaEntry;
 import vn.hocngoaingu.app.data.model.KanaScript;
@@ -52,7 +57,10 @@ public final class MainActivity extends AppCompatActivity {
     private static final int PHASE_KANA_QUIZ_QUESTION_COUNT = 10;
     private static final int PHASE_KANA_QUIZ_PASSING_SCORE = 8;
 
-    private enum Screen { HOME, LEARN, REVIEW, PROFILE, MODE, TOPICS, EXAM, SETTINGS }
+    private enum Screen {
+        HOME, LEARN, REVIEW, PROFILE, MODE, TOPICS, ENGLISH_DIALOGUES,
+        ENGLISH_DIALOGUE, ENGLISH_VIDEOS, ENGLISH_SONGS, ENGLISH_SONG, EXAM, SETTINGS
+    }
 
     private LearningViewModel viewModel;
     private LinearLayout pageContent;
@@ -85,6 +93,12 @@ public final class MainActivity extends AppCompatActivity {
     private TextToSpeech japaneseTextToSpeech;
     private boolean japaneseVoiceReady;
     private boolean japaneseVoiceUnavailable;
+    private TextToSpeech englishTextToSpeech;
+    private boolean englishVoiceReady;
+    private boolean englishVoiceUnavailable;
+    private EnglishLearningCatalog.ConversationTopic selectedEnglishConversation;
+    private EnglishLearningCatalog.Song selectedEnglishSong;
+    private List<MaterialCardView> activeEnglishLineCards = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +111,7 @@ public final class MainActivity extends AppCompatActivity {
         ).get(LearningViewModel.class);
 
         initializeJapaneseSpeech();
+        initializeEnglishSpeech();
         buildShell();
         viewModel.getLanguageCode().observe(this, code -> render());
         viewModel.getCompletedCount().observe(this, count -> {
@@ -187,6 +202,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void navigate(Screen screen) {
+        if (currentScreen == Screen.ENGLISH_DIALOGUE && screen != Screen.ENGLISH_DIALOGUE
+                && englishTextToSpeech != null) {
+            englishTextToSpeech.stop();
+        }
         currentScreen = screen;
         if (screen == Screen.EXAM) {
             examQuestionIndex = 0;
@@ -205,6 +224,11 @@ public final class MainActivity extends AppCompatActivity {
         else if (currentScreen == Screen.PROFILE) renderProfile();
         else if (currentScreen == Screen.MODE) renderMode();
         else if (currentScreen == Screen.TOPICS) renderTopics();
+        else if (currentScreen == Screen.ENGLISH_DIALOGUES) renderEnglishDialogues();
+        else if (currentScreen == Screen.ENGLISH_DIALOGUE) renderEnglishDialogue();
+        else if (currentScreen == Screen.ENGLISH_VIDEOS) renderEnglishVideos();
+        else if (currentScreen == Screen.ENGLISH_SONGS) renderEnglishSongs();
+        else if (currentScreen == Screen.ENGLISH_SONG) renderEnglishSong();
         else if (currentScreen == Screen.EXAM) renderExam();
         else renderSettings();
 
@@ -222,6 +246,11 @@ public final class MainActivity extends AppCompatActivity {
             case PROFILE: return "Cá nhân";
             case MODE: return selectedMode.getTitle();
             case TOPICS: return "Chủ đề";
+            case ENGLISH_DIALOGUES: return "Hội thoại";
+            case ENGLISH_DIALOGUE: return "Luyện hội thoại";
+            case ENGLISH_VIDEOS: return "Video YouTube";
+            case ENGLISH_SONGS: return "Bài hát tiếng Anh";
+            case ENGLISH_SONG: return "Lời bài hát";
             case EXAM: return "Bài kiểm tra";
             default: return "Cài đặt";
         }
@@ -934,6 +963,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderTopics() {
+        if ("en".equals(currentLanguageCode())) {
+            renderEnglishLearningHub();
+            return;
+        }
         addText("Chọn tình huống gần gũi để học từ và mẫu câu.", 14, COLOR_MUTED, false, 0, 12);
         String[] topics = {"Chào hỏi & làm quen", "Du lịch & phương hướng", "Món ăn & gọi món", "Mua sắm hàng ngày"};
         String[] subtitles = {"12 từ · 5 mẫu câu", "18 từ · 6 mẫu câu", "15 từ · 4 mẫu câu", "14 từ · 5 mẫu câu"};
@@ -948,6 +981,267 @@ public final class MainActivity extends AppCompatActivity {
                     .show());
         }
         if ("topic-ja".equals(selectedStudyUnitId)) addLessonCompleteButton();
+    }
+
+    private void renderEnglishLearningHub() {
+        addText("Luyện nghe và giao tiếp qua những tình huống quen thuộc.",
+                14, COLOR_MUTED, false, 0, 12);
+        addEnglishFeatureCard(R.drawable.english_illustration_greeting,
+                "Hội thoại giao tiếp", "4 chủ đề · 12 lượt thoại mỗi bài",
+                () -> navigate(Screen.ENGLISH_DIALOGUES));
+        addEnglishFeatureCard(R.drawable.english_illustration_video,
+                "Video giao tiếp trên YouTube", "Chọn video phù hợp từ kết quả tìm kiếm",
+                () -> navigate(Screen.ENGLISH_VIDEOS));
+        addEnglishFeatureCard(R.drawable.english_illustration_music,
+                "Bài hát có lời và phụ đề", "Lời bài hát kèm bản dịch từng câu",
+                () -> navigate(Screen.ENGLISH_SONGS));
+    }
+
+    private void renderEnglishDialogues() {
+        addEnglishBackButton(Screen.TOPICS, "Quay lại chủ đề");
+        addText("Mỗi bài có 12 lượt thoại. Chạm nút nghe để luyện phát âm từng câu.",
+                14, COLOR_MUTED, false, 0, 12);
+        for (EnglishLearningCatalog.ConversationTopic topic
+                : viewModel.getEnglishLearningCatalog().getConversations()) {
+            addEnglishCatalogCard(illustrationFor(topic.getIllustrationKey()),
+                    topic.getTitle(), topic.getDescription() + " · "
+                            + topic.getLines().size() + " lượt thoại",
+                    () -> {
+                        selectedEnglishConversation = topic;
+                        navigate(Screen.ENGLISH_DIALOGUE);
+                    });
+        }
+    }
+
+    private void renderEnglishDialogue() {
+        EnglishLearningCatalog.ConversationTopic topic = selectedEnglishConversation;
+        if (topic == null) {
+            navigate(Screen.ENGLISH_DIALOGUES);
+            return;
+        }
+        activeEnglishLineCards = new ArrayList<>();
+        addEnglishBackButton(Screen.ENGLISH_DIALOGUES, "Tất cả hội thoại");
+        addEnglishHero(illustrationFor(topic.getIllustrationKey()), topic.getTitle(),
+                topic.getDescription() + " · " + topic.getLines().size() + " lượt thoại");
+        MaterialButton playAll = primaryButton("▶  Phát cả hội thoại");
+        pageContent.addView(playAll, fullWidth(52, 4, 12));
+        playAll.setOnClickListener(v -> speakEnglishConversation(topic));
+
+        for (int i = 0; i < topic.getLines().size(); i++) {
+            EnglishLearningCatalog.DialogueLine line = topic.getLines().get(i);
+            addEnglishSubtitleCard(line.getSpeaker(), line.getEnglish(),
+                    line.getTranslation(), i, true);
+        }
+    }
+
+    private void renderEnglishVideos() {
+        addEnglishBackButton(Screen.TOPICS, "Quay lại chủ đề");
+        addText("Mở YouTube để chọn video hội thoại phù hợp. Video và phụ đề do kênh đăng tải cung cấp.",
+                14, COLOR_MUTED, false, 0, 12);
+        for (EnglishLearningCatalog.VideoResource video
+                : viewModel.getEnglishLearningCatalog().getVideos()) {
+            addEnglishCatalogCard(R.drawable.english_illustration_video,
+                    video.getTitle(), video.getDescription(),
+                    () -> openYoutubeSearch(video.getSearchQuery()));
+        }
+    }
+
+    private void renderEnglishSongs() {
+        addEnglishBackButton(Screen.TOPICS, "Quay lại chủ đề");
+        addText("Các bài hát truyền thống có lời tiếng Anh và bản dịch theo từng câu.",
+                14, COLOR_MUTED, false, 0, 12);
+        for (EnglishLearningCatalog.Song song
+                : viewModel.getEnglishLearningCatalog().getSongs()) {
+            addEnglishCatalogCard(R.drawable.english_illustration_music,
+                    song.getTitle(), song.getAttribution() + " · "
+                            + song.getLines().size() + " câu",
+                    () -> {
+                        selectedEnglishSong = song;
+                        navigate(Screen.ENGLISH_SONG);
+                    });
+        }
+    }
+
+    private void renderEnglishSong() {
+        EnglishLearningCatalog.Song song = selectedEnglishSong;
+        if (song == null) {
+            navigate(Screen.ENGLISH_SONGS);
+            return;
+        }
+        activeEnglishLineCards = new ArrayList<>();
+        addEnglishBackButton(Screen.ENGLISH_SONGS, "Tất cả bài hát");
+        addEnglishHero(R.drawable.english_illustration_music, song.getTitle(),
+                song.getAttribution());
+        MaterialButton playSong = primaryButton("▶  Nghe bài hát trên YouTube");
+        pageContent.addView(playSong, fullWidth(52, 4, 12));
+        playSong.setOnClickListener(v -> openYoutubeSearch(song.getSearchQuery()));
+        addText("Lời bài hát · chạm “Hiện dịch” để xem phụ đề tiếng Việt.",
+                14, COLOR_MUTED, false, 0, 8);
+
+        for (int i = 0; i < song.getLines().size(); i++) {
+            EnglishLearningCatalog.SongLine line = song.getLines().get(i);
+            addEnglishSubtitleCard("Câu " + (i + 1), line.getEnglish(),
+                    line.getTranslation(), i, false);
+        }
+    }
+
+    private void addEnglishBackButton(Screen destination, String label) {
+        MaterialButton back = outlinedButton("‹  " + label);
+        pageContent.addView(back, fullWidth(46, 0, 8));
+        back.setOnClickListener(v -> navigate(destination));
+    }
+
+    private void addEnglishFeatureCard(int illustration, String title, String subtitle,
+                                       Runnable action) {
+        addEnglishCatalogCard(illustration, title, subtitle, action);
+    }
+
+    private void addEnglishCatalogCard(int illustration, String title, String subtitle,
+                                       Runnable action) {
+        MaterialCardView catalogCard = card(Color.WHITE);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(12), dp(14), dp(12));
+        ImageView image = new ImageView(this);
+        image.setImageResource(illustration);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setContentDescription(title);
+        row.addView(image, new LinearLayout.LayoutParams(dp(76), dp(68)));
+        LinearLayout labels = vertical(dp(12), 0, dp(4), 0);
+        labels.addView(text(title, 16, COLOR_TEXT, true));
+        TextView detail = text(subtitle, 13, COLOR_MUTED, false);
+        LinearLayout.LayoutParams detailParams = wrap();
+        detailParams.topMargin = dp(4);
+        labels.addView(detail, detailParams);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(text("›", 28, COLOR_MUTED, false));
+        catalogCard.addView(row);
+        addCard(catalogCard, 0, 10);
+        catalogCard.setClickable(true);
+        catalogCard.setFocusable(true);
+        catalogCard.setOnClickListener(v -> action.run());
+    }
+
+    private void addEnglishHero(int illustration, String title, String detail) {
+        MaterialCardView hero = card(0xFFEAE8FF);
+        LinearLayout content = vertical(dp(16), dp(14), dp(16), dp(14));
+        ImageView image = new ImageView(this);
+        image.setImageResource(illustration);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription(title);
+        content.addView(image, fullWidth(150, 0, 10));
+        content.addView(text(title, 20, COLOR_TEXT, true));
+        TextView description = text(detail, 14, COLOR_MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = wrap();
+        descriptionParams.topMargin = dp(4);
+        content.addView(description, descriptionParams);
+        hero.addView(content);
+        addCard(hero, 0, 12);
+    }
+
+    private void addEnglishSubtitleCard(String speaker, String english,
+                                       String translation, int lineIndex,
+                                       boolean canSpeak) {
+        MaterialCardView lineCard = card(Color.WHITE);
+        LinearLayout content = vertical(dp(14), dp(12), dp(14), dp(12));
+        content.addView(text(speaker, 12, COLOR_PRIMARY, true));
+        TextView subtitle = text(english, 17, COLOR_TEXT, true);
+        LinearLayout.LayoutParams subtitleParams = wrap();
+        subtitleParams.topMargin = dp(4);
+        content.addView(subtitle, subtitleParams);
+        TextView translated = text(translation, 14, COLOR_MUTED, false);
+        translated.setVisibility(View.GONE);
+        LinearLayout.LayoutParams translatedParams = wrap();
+        translatedParams.topMargin = dp(6);
+        content.addView(translated, translatedParams);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        MaterialButton translationButton = outlinedButton("Hiện dịch");
+        translationButton.setTextSize(12);
+        translationButton.setSingleLine(true);
+        actions.addView(translationButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        translationButton.setOnClickListener(v -> {
+            boolean show = translated.getVisibility() != View.VISIBLE;
+            translated.setVisibility(show ? View.VISIBLE : View.GONE);
+            translationButton.setText(show ? "Ẩn dịch" : "Hiện dịch");
+        });
+        if (canSpeak) {
+            MaterialButton speak = outlinedButton("▶  Nghe");
+            LinearLayout.LayoutParams speakParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            speakParams.leftMargin = dp(8);
+            actions.addView(speak, speakParams);
+            speak.setOnClickListener(v -> speakEnglishLine(english, lineIndex));
+        }
+        LinearLayout.LayoutParams actionsParams = wrap();
+        actionsParams.topMargin = dp(8);
+        content.addView(actions, actionsParams);
+        lineCard.addView(content);
+        addCard(lineCard, 0, 8);
+        activeEnglishLineCards.add(lineCard);
+    }
+
+    private int illustrationFor(String key) {
+        if ("cafe".equals(key)) return R.drawable.english_illustration_cafe;
+        if ("directions".equals(key)) return R.drawable.english_illustration_directions;
+        if ("shopping".equals(key)) return R.drawable.english_illustration_shopping;
+        return R.drawable.english_illustration_greeting;
+    }
+
+    private void openYoutubeSearch(String query) {
+        Uri uri = Uri.parse("https://www.youtube.com/results?search_query="
+                + Uri.encode(query));
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException exception) {
+            Toast.makeText(this, "Không tìm thấy ứng dụng để mở liên kết YouTube.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void speakEnglishConversation(EnglishLearningCatalog.ConversationTopic topic) {
+        if (!isEnglishVoiceReady()) return;
+        englishTextToSpeech.stop();
+        for (int i = 0; i < topic.getLines().size(); i++) {
+            int queueMode = i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            int result = englishTextToSpeech.speak(topic.getLines().get(i).getEnglish(),
+                    queueMode, null, englishUtteranceId(i));
+            if (result == TextToSpeech.ERROR) {
+                Toast.makeText(this, R.string.tts_playback_error, Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+    }
+
+    private void speakEnglishLine(String text, int lineIndex) {
+        if (!isEnglishVoiceReady()) return;
+        int result = englishTextToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH,
+                null, englishUtteranceId(lineIndex));
+        if (result == TextToSpeech.ERROR) {
+            Toast.makeText(this, R.string.tts_playback_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean isEnglishVoiceReady() {
+        if (englishVoiceUnavailable) {
+            showEnglishVoiceSetup();
+            return false;
+        }
+        if (!englishVoiceReady || englishTextToSpeech == null) {
+            Toast.makeText(this, R.string.tts_initializing, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return true;
+    }
+
+    private String englishUtteranceId(int lineIndex) {
+        return "english-line-" + lineIndex + "-" + System.nanoTime();
+    }
+
+    private void highlightEnglishLine(int lineIndex) {
+        for (int i = 0; i < activeEnglishLineCards.size(); i++) {
+            activeEnglishLineCards.get(i).setCardBackgroundColor(
+                    i == lineIndex ? 0xFFEAE8FF : Color.WHITE);
+        }
     }
 
     private void renderReviewMode() {
@@ -1435,6 +1729,49 @@ public final class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void initializeEnglishSpeech() {
+        englishTextToSpeech = new TextToSpeech(getApplicationContext(), status -> {
+            if (status != TextToSpeech.SUCCESS) {
+                englishVoiceUnavailable = true;
+                return;
+            }
+            int languageStatus = englishTextToSpeech.setLanguage(Locale.US);
+            englishVoiceUnavailable = languageStatus == TextToSpeech.LANG_MISSING_DATA
+                    || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED;
+            englishVoiceReady = !englishVoiceUnavailable;
+            if (!englishVoiceReady) return;
+
+            englishTextToSpeech.setSpeechRate(0.92f);
+            englishTextToSpeech.setOnUtteranceProgressListener(
+                    new UtteranceProgressListener() {
+                        @Override
+                        public void onStart(String utteranceId) {
+                            int lineIndex = englishLineIndex(utteranceId);
+                            if (lineIndex >= 0) {
+                                runOnUiThread(() -> highlightEnglishLine(lineIndex));
+                            }
+                        }
+
+                        @Override
+                        public void onDone(String utteranceId) { }
+
+                        @Override
+                        public void onError(String utteranceId) {
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                    R.string.tts_playback_error, Toast.LENGTH_SHORT).show());
+                        }
+                    });
+        });
+    }
+
+    private int englishLineIndex(String utteranceId) {
+        String prefix = "english-line-";
+        if (!utteranceId.startsWith(prefix)) return -1;
+        int separator = utteranceId.indexOf('-', prefix.length());
+        if (separator < 0) return -1;
+        return Integer.parseInt(utteranceId.substring(prefix.length(), separator));
+    }
+
     private void speakKana(String kana) {
         if (japaneseVoiceUnavailable) {
             showJapaneseVoiceSetup();
@@ -1460,9 +1797,31 @@ public final class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.tts_japanese_unavailable_title)
                 .setMessage(R.string.tts_japanese_unavailable_message)
                 .setNegativeButton(R.string.close, null);
-        if (installIntent.resolveActivity(getPackageManager()) != null) {
-            dialog.setPositiveButton(R.string.tts_install_voice, (view, which) -> startActivity(installIntent));
-        }
+        dialog.setPositiveButton(R.string.tts_install_voice, (view, which) -> {
+            try {
+                startActivity(installIntent);
+            } catch (ActivityNotFoundException exception) {
+                Toast.makeText(this, R.string.tts_install_unavailable,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        dialog.show();
+    }
+
+    private void showEnglishVoiceSetup() {
+        Intent installIntent = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.tts_english_unavailable_title)
+                .setMessage(R.string.tts_english_unavailable_message)
+                .setNegativeButton(R.string.close, null);
+        dialog.setPositiveButton(R.string.tts_install_voice, (view, which) -> {
+            try {
+                startActivity(installIntent);
+            } catch (ActivityNotFoundException exception) {
+                Toast.makeText(this, R.string.tts_install_unavailable,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
         dialog.show();
     }
 
@@ -1472,6 +1831,11 @@ public final class MainActivity extends AppCompatActivity {
             japaneseTextToSpeech.stop();
             japaneseTextToSpeech.shutdown();
             japaneseTextToSpeech = null;
+        }
+        if (englishTextToSpeech != null) {
+            englishTextToSpeech.stop();
+            englishTextToSpeech.shutdown();
+            englishTextToSpeech = null;
         }
         super.onDestroy();
     }

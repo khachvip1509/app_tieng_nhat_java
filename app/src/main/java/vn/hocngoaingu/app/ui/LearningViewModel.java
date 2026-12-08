@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel;
 import java.util.List;
 
 import vn.hocngoaingu.app.data.model.LanguageOption;
+import vn.hocngoaingu.app.data.model.EnglishLearningCatalog;
 import vn.hocngoaingu.app.data.model.KanaEntry;
 import vn.hocngoaingu.app.data.model.KanaScript;
 import vn.hocngoaingu.app.data.model.StudyUnit;
@@ -14,6 +15,7 @@ import vn.hocngoaingu.app.data.model.VocabularyItem;
 import vn.hocngoaingu.app.data.repository.LearningRepository;
 import vn.hocngoaingu.app.domain.usecase.CompleteStudyUnitUseCase;
 import vn.hocngoaingu.app.domain.usecase.GetCompoundVocabularyUseCase;
+import vn.hocngoaingu.app.domain.usecase.GetEnglishLearningCatalogUseCase;
 import vn.hocngoaingu.app.domain.usecase.GetKanaTableUseCase;
 import vn.hocngoaingu.app.domain.usecase.GetLanguagesUseCase;
 import vn.hocngoaingu.app.domain.usecase.GetStudyUnitsUseCase;
@@ -25,6 +27,7 @@ public final class LearningViewModel extends ViewModel {
     private final CompleteStudyUnitUseCase completeStudyUnit;
     private final GetKanaTableUseCase getKanaTable;
     private final GetCompoundVocabularyUseCase getCompoundVocabulary;
+    private final GetEnglishLearningCatalogUseCase getEnglishLearningCatalog;
     private final MutableLiveData<String> languageCode = new MutableLiveData<>("ja");
     private final MutableLiveData<List<StudyUnit>> studyUnits = new MutableLiveData<>();
     private final MutableLiveData<Integer> completedCount = new MutableLiveData<>(0);
@@ -36,6 +39,7 @@ public final class LearningViewModel extends ViewModel {
         completeStudyUnit = new CompleteStudyUnitUseCase(repository);
         getKanaTable = new GetKanaTableUseCase(repository);
         getCompoundVocabulary = new GetCompoundVocabularyUseCase(repository);
+        getEnglishLearningCatalog = new GetEnglishLearningCatalogUseCase(repository);
         refresh();
     }
 
@@ -58,6 +62,10 @@ public final class LearningViewModel extends ViewModel {
     public List<VocabularyItem> getCompoundVocabulary() {
         String code = languageCode.getValue();
         return getCompoundVocabulary.execute(code == null ? "ja" : code);
+    }
+
+    public EnglishLearningCatalog getEnglishLearningCatalog() {
+        return getEnglishLearningCatalog.execute();
     }
 
     public boolean isStudyUnitCompleted(String unitId) {
