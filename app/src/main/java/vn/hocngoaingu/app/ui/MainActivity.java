@@ -1,0 +1,985 @@
+package vn.hocngoaingu.app.ui;
+
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.ViewModelProvider;
+
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import vn.hocngoaingu.app.R;
+import vn.hocngoaingu.app.data.model.LanguageOption;
+import vn.hocngoaingu.app.data.model.KanaEntry;
+import vn.hocngoaingu.app.data.model.KanaScript;
+import vn.hocngoaingu.app.data.model.StudyMode;
+import vn.hocngoaingu.app.data.model.StudyUnit;
+import vn.hocngoaingu.app.data.model.VocabularyItem;
+import vn.hocngoaingu.app.data.repository.InMemoryLearningRepository;
+import vn.hocngoaingu.app.data.repository.SharedPreferencesLearningRepository;
+
+public final class MainActivity extends AppCompatActivity {
+    private static final int COLOR_PRIMARY = Color.rgb(98, 87, 201);
+    private static final int COLOR_TEXT = Color.rgb(32, 33, 42);
+    private static final int COLOR_MUTED = Color.rgb(110, 112, 128);
+    private static final int COLOR_BG = Color.rgb(247, 247, 251);
+
+    private enum Screen { HOME, LEARN, REVIEW, PROFILE, MODE, TOPICS, EXAM, SETTINGS }
+
+    private LearningViewModel viewModel;
+    private LinearLayout pageContent;
+    private TextView toolbarTitle;
+    private BottomNavigationView bottomNavigation;
+    private Screen currentScreen = Screen.HOME;
+    private StudyMode selectedMode = StudyMode.VOCABULARY;
+    private String selectedStudyUnitId = "";
+    private boolean kanaReviewMode;
+    private boolean kanaAnswerVisible;
+    private int kanaReviewIndex;
+    private int examQuestionIndex;
+    private int examScore;
+    private int examQuestionCount;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        viewModel = new ViewModelProvider(
+                this,
+                new LearningViewModelFactory(new SharedPreferencesLearningRepository(
+                        getApplicationContext(), new InMemoryLearningRepository()))
+        ).get(LearningViewModel.class);
+
+        buildShell();
+        viewModel.getLanguageCode().observe(this, code -> render());
+        viewModel.getCompletedCount().observe(this, count -> {
+            if (currentScreen == Screen.HOME || currentScreen == Screen.LEARN
+                    || currentScreen == Screen.REVIEW || currentScreen == Screen.PROFILE) {
+                render();
+            }
+        });
+    }
+
+    private void buildShell() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(COLOR_BG);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(
+                    view.getPaddingLeft(),
+                    systemBars.top,
+                    view.getPaddingRight(),
+                    systemBars.bottom);
+            return insets;
+        });
+
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(20), dp(10), dp(14), dp(8));
+        toolbarTitle = new TextView(this);
+        toolbarTitle.setTextColor(COLOR_TEXT);
+        toolbarTitle.setTextSize(22);
+        toolbarTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        toolbar.addView(toolbarTitle, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        ImageButton menuButton = new ImageButton(this);
+        menuButton.setImageResource(R.drawable.ic_more);
+        menuButton.setBackground(null);
+        menuButton.setContentDescription("Mở menu");
+        toolbar.addView(menuButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        menuButton.setOnClickListener(this::showMenu);
+        root.addView(toolbar);
+
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setClipToPadding(false);
+        scrollView.setFillViewport(false);
+        pageContent = new LinearLayout(this);
+        pageContent.setOrientation(LinearLayout.VERTICAL);
+        pageContent.setPadding(dp(20), dp(8), dp(20), dp(24));
+        scrollView.addView(pageContent);
+        root.addView(scrollView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        bottomNavigation = new BottomNavigationView(this);
+        bottomNavigation.setLabelVisibilityMode(BottomNavigationView.LABEL_VISIBILITY_LABELED);
+        bottomNavigation.setBackgroundColor(Color.WHITE);
+        bottomNavigation.getMenu().add(0, 1, 0, "Trang chủ").setIcon(R.drawable.ic_home);
+        bottomNavigation.getMenu().add(0, 2, 1, "Học tập").setIcon(R.drawable.ic_book);
+        bottomNavigation.getMenu().add(0, 3, 2, "Ôn tập").setIcon(R.drawable.ic_history);
+        bottomNavigation.getMenu().add(0, 4, 3, "Cá nhân").setIcon(R.drawable.ic_person);
+        bottomNavigation.setOnItemSelectedListener(item -> {
+            if (item.getItemId() == 1) navigate(Screen.HOME);
+            else if (item.getItemId() == 2) navigate(Screen.LEARN);
+            else if (item.getItemId() == 3) navigate(Screen.REVIEW);
+            else if (item.getItemId() == 4) navigate(Screen.PROFILE);
+            return true;
+        });
+        root.addView(bottomNavigation);
+
+        setContentView(root);
+    }
+
+    private void showMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add("Chủ đề học");
+        menu.getMenu().add("Bài thi");
+        menu.getMenu().add("Cài đặt");
+        menu.setOnMenuItemClickListener(item -> {
+            String title = item.getTitle().toString();
+            if ("Chủ đề học".equals(title) && "ja".equals(currentLanguageCode())) {
+                openStudyUnit(findStudyUnit("topic-ja"));
+            } else if ("Bài thi".equals(title) && "ja".equals(currentLanguageCode())) {
+                openStudyUnit(findStudyUnit("exam-ja"));
+            } else if ("Chủ đề học".equals(title)) navigate(Screen.TOPICS);
+            else if ("Bài thi".equals(title)) startExam();
+            else navigate(Screen.SETTINGS);
+            return true;
+        });
+        menu.show();
+    }
+
+    private void navigate(Screen screen) {
+        currentScreen = screen;
+        if (screen == Screen.EXAM) {
+            examQuestionIndex = 0;
+            examScore = 0;
+        }
+        render();
+    }
+
+    private void render() {
+        if (pageContent == null) return;
+        pageContent.removeAllViews();
+        toolbarTitle.setText(titleFor(currentScreen));
+        if (currentScreen == Screen.HOME) renderHome();
+        else if (currentScreen == Screen.LEARN) renderLearn();
+        else if (currentScreen == Screen.REVIEW) renderReview();
+        else if (currentScreen == Screen.PROFILE) renderProfile();
+        else if (currentScreen == Screen.MODE) renderMode();
+        else if (currentScreen == Screen.TOPICS) renderTopics();
+        else if (currentScreen == Screen.EXAM) renderExam();
+        else renderSettings();
+
+        pageContent.setAlpha(0f);
+        pageContent.setTranslationY(dp(8));
+        pageContent.animate().alpha(1f).translationY(0f).setDuration(220).start();
+        updateBottomSelection();
+    }
+
+    private String titleFor(Screen screen) {
+        switch (screen) {
+            case HOME: return "Kotoba";
+            case LEARN: return "Lộ trình học";
+            case REVIEW: return "Ôn tập";
+            case PROFILE: return "Cá nhân";
+            case MODE: return selectedMode.getTitle();
+            case TOPICS: return "Chủ đề";
+            case EXAM: return "Bài kiểm tra";
+            default: return "Cài đặt";
+        }
+    }
+
+    private void updateBottomSelection() {
+        if (bottomNavigation == null) return;
+        int selected = currentScreen == Screen.HOME ? 1
+                : currentScreen == Screen.REVIEW ? 3
+                : currentScreen == Screen.PROFILE || currentScreen == Screen.SETTINGS ? 4 : 2;
+        bottomNavigation.getMenu().findItem(selected).setChecked(true);
+    }
+
+    private void renderHome() {
+        addText("Chào bạn 👋", 15, COLOR_MUTED, false, 0, 2);
+        addText("Hôm nay mình học gì nhỉ?", 25, COLOR_TEXT, true, 0, 14);
+        renderLanguageSelector();
+        renderHero();
+
+        addSectionTitle("Tiếp tục hành trình", "Xem tất cả", () -> navigate(Screen.LEARN));
+        if ("ja".equals(currentLanguageCode())) {
+            renderJapaneseRoadmap();
+        } else {
+            List<StudyUnit> units = currentUnits();
+            for (StudyUnit unit : units) {
+                addModeCard(unit.getMode(), unit.getSubtitle(), () -> openStudyUnit(unit));
+            }
+        }
+    }
+
+    private void renderLanguageSelector() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(4), 0, dp(14));
+        String current = currentLanguageCode();
+        for (LanguageOption language : viewModel.getLanguages()) {
+            boolean selected = language.getCode().equals(current);
+            MaterialButton chip = new MaterialButton(this, null,
+                    selected ? com.google.android.material.R.attr.materialButtonOutlinedStyle
+                            : com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            chip.setText(getString(R.string.language_selector,
+                    language.getFlag(), language.getNativeName()));
+            chip.setTextSize(13);
+            chip.setCornerRadius(dp(18));
+            chip.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                    selected ? COLOR_PRIMARY : 0xFFD8D5F2));
+            chip.setTextColor(selected ? COLOR_PRIMARY : COLOR_MUTED);
+            chip.setMinHeight(dp(40));
+            chip.setInsetTop(0);
+            chip.setInsetBottom(0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(42));
+            params.rightMargin = dp(8);
+            row.addView(chip, params);
+            chip.setOnClickListener(v -> viewModel.selectLanguage(language.getCode()));
+        }
+        pageContent.addView(row);
+    }
+
+    private void renderHero() {
+        MaterialCardView card = card(COLOR_PRIMARY);
+        LinearLayout content = vertical(dp(20), dp(18), dp(20), dp(18));
+        TextView eyebrow = text("MỤC TIÊU HÔM NAY", 12, 0xFFDCD8FF, true);
+        content.addView(eyebrow);
+        TextView heading = text("Mỗi ngày một chút,\ntự tin hơn mỗi ngày.", 21, Color.WHITE, true);
+        LinearLayout.LayoutParams headingParams = wrap();
+        headingParams.topMargin = dp(8);
+        content.addView(heading, headingParams);
+
+        LinearLayout progressRow = new LinearLayout(this);
+        progressRow.setGravity(Gravity.CENTER_VERTICAL);
+        progressRow.setPadding(0, dp(14), 0, 0);
+        TextView completed = text(getResources().getQuantityString(R.plurals.completed_count,
+                valueOrZero(viewModel.getCompletedCount().getValue()),
+                valueOrZero(viewModel.getCompletedCount().getValue())), 13, Color.WHITE, false);
+        progressRow.addView(completed, new LinearLayout.LayoutParams(0, dp(32), 1f));
+        MaterialButton go = new MaterialButton(this);
+        go.setText(R.string.home_learn_now);
+        go.setTextColor(COLOR_PRIMARY);
+        go.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        go.setCornerRadius(dp(18));
+        go.setMinHeight(dp(40));
+        go.setInsetTop(0);
+        go.setInsetBottom(0);
+        progressRow.addView(go);
+        go.setOnClickListener(v -> {
+            if ("ja".equals(currentLanguageCode())) openNextLesson();
+            else openMode(StudyMode.VOCABULARY);
+        });
+        content.addView(progressRow);
+        card.addView(content);
+        addCard(card, 0, 8);
+    }
+
+    private void renderLearn() {
+        renderLanguageSelector();
+        if ("ja".equals(currentLanguageCode())) {
+            addText("Học theo đúng thứ tự; hoàn thành mỗi bài để mở bài tiếp theo.", 15, COLOR_MUTED, false, 0, 8);
+            renderJapaneseRoadmap();
+            return;
+        }
+        addText("Chọn cách bạn muốn học hôm nay.", 15, COLOR_MUTED, false, 0, 16);
+        for (StudyMode mode : StudyMode.values()) {
+            if (mode == StudyMode.KANA || mode == StudyMode.COMPOUND_VOCABULARY) continue;
+            addModeCard(mode, mode.getDescription(), () -> openMode(mode));
+        }
+    }
+
+    private void renderJapaneseRoadmap() {
+        List<StudyUnit> units = currentUnits();
+        int completed = 0;
+        for (StudyUnit unit : units) {
+            boolean done = viewModel.isStudyUnitCompleted(unit.getId());
+            boolean unlocked = viewModel.isStudyUnitUnlocked(unit.getId());
+            if (done) completed++;
+            String state = done ? "✓  Đã hoàn thành"
+                    : unlocked ? "▶  Bài tiếp theo · chạm để học"
+                    : "🔒  Hoàn thành bài trước để mở";
+            addSimpleCard(done ? "✓" : unlocked ? unit.getMode().getSymbol() : "🔒",
+                    unit.getTitle(), unit.getSubtitle() + "\n" + state,
+                    () -> openStudyUnit(unit));
+        }
+        if (!units.isEmpty()) {
+            addText(completed + " / " + units.size() + " chặng đã hoàn thành",
+                    13, COLOR_MUTED, false, 4, 12);
+        }
+    }
+
+    private void renderReview() {
+        addText("Ôn đúng lúc giúp bạn ghi nhớ lâu hơn.", 15, COLOR_MUTED, false, 0, 16);
+        if ("ja".equals(currentLanguageCode())) {
+            addSectionTitle("Ôn bảng chữ kana", null, null);
+            addSimpleCard("あ", "Ôn Hiragana", "Luyện nhận diện và cách đọc", () -> openKanaReview(KanaScript.HIRAGANA));
+            addSimpleCard("ア", "Ôn Katakana", "Luyện nhận diện và cách đọc", () -> openKanaReview(KanaScript.KATAKANA));
+        }
+        addStatCard("Từ đã ghi nhớ", String.valueOf(Math.max(12, valueOrZero(viewModel.getCompletedCount().getValue()) * 8)), "Tăng dần qua mỗi buổi học", "✦");
+        addStatCard("Bài học hoàn thành", String.valueOf(valueOrZero(viewModel.getCompletedCount().getValue())), "Tiến độ trong ngôn ngữ đang học", "✓");
+        addSectionTitle("Đến giờ ôn tập", null, null);
+        addModeCard(StudyMode.REVIEW, "5 từ đang chờ bạn ôn lại", () -> openMode(StudyMode.REVIEW));
+        MaterialButton reviewButton = primaryButton("Bắt đầu ôn tập");
+        pageContent.addView(reviewButton, fullWidth(52, 4, 12));
+        reviewButton.setOnClickListener(v -> openMode(StudyMode.REVIEW));
+    }
+
+    private void renderProfile() {
+        MaterialCardView profile = card(Color.WHITE);
+        LinearLayout content = vertical(dp(18), dp(18), dp(18), dp(18));
+        TextView avatar = text("🌱", 38, COLOR_PRIMARY, true);
+        avatar.setGravity(Gravity.CENTER);
+        content.addView(avatar, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        TextView name = text("Người học chăm chỉ", 20, COLOR_TEXT, true);
+        content.addView(name);
+        content.addView(text("Bắt đầu hành trình ngoại ngữ của bạn", 14, COLOR_MUTED, false));
+        profile.addView(content);
+        addCard(profile, 0, 16);
+        addSectionTitle("Thống kê học tập", null, null);
+        addStatCard("Chuỗi ngày học", "3 ngày", "Duy trì thói quen mỗi ngày", "🔥");
+        addStatCard("Bài đã hoàn thành", String.valueOf(valueOrZero(viewModel.getCompletedCount().getValue())), "Trên ngôn ngữ đang học", "📚");
+        MaterialButton settings = outlinedButton("Cài đặt ứng dụng");
+        pageContent.addView(settings, fullWidth(50, 8, 0));
+        settings.setOnClickListener(v -> navigate(Screen.SETTINGS));
+    }
+
+    private void renderMode() {
+        addText(selectedMode.getDescription(), 15, COLOR_MUTED, false, 0, 16);
+        if (selectedMode == StudyMode.KANA) renderKanaLesson();
+        else if (selectedMode == StudyMode.COMPOUND_VOCABULARY) renderCompoundVocabulary();
+        else if (selectedMode == StudyMode.VOCABULARY) renderVocabulary();
+        else if (selectedMode == StudyMode.WRITING) renderWriting();
+        else if (selectedMode == StudyMode.TOPICS) renderTopics();
+        else if (selectedMode == StudyMode.REVIEW) renderReviewMode();
+        else startExam();
+    }
+
+    private void renderKanaLesson() {
+        KanaScript script = selectedKanaScript();
+        boolean advancedOnly = selectedStudyUnitId.contains("-sounds-");
+        boolean dedicatedReview = selectedStudyUnitId.startsWith("kana-review-");
+        addText(script.getNativeName() + "  ·  " + script.getName(), 18, COLOR_TEXT, true, 0, 10);
+        if (dedicatedReview) {
+            addText("Xem lại từng nhóm chữ hoặc luyện đọc bằng thẻ ôn tập.", 14, COLOR_MUTED, false, 0, 8);
+        } else {
+            addText(advancedOnly
+                    ? "Âm đục, âm bán đục và các âm ghép với ゃ・ゅ・ょ."
+                    : "Bảng 46 chữ cơ bản theo thứ tự hàng nguyên âm.",
+                    14, COLOR_MUTED, false, 0, 8);
+        }
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton chartTab = outlinedButton(kanaReviewMode ? "Bảng chữ" : "✓  Bảng chữ");
+        MaterialButton reviewTab = outlinedButton(kanaReviewMode ? "✓  Ôn tập" : "Ôn tập");
+        tabs.addView(chartTab, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        LinearLayout.LayoutParams reviewParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        reviewParams.leftMargin = dp(8);
+        tabs.addView(reviewTab, reviewParams);
+        pageContent.addView(tabs, fullWidth(46, 8, 12));
+        chartTab.setOnClickListener(v -> {
+            kanaReviewMode = false;
+            render();
+        });
+        reviewTab.setOnClickListener(v -> {
+            if (!kanaReviewMode) {
+                kanaReviewMode = true;
+                kanaReviewIndex = 0;
+                kanaAnswerVisible = false;
+                render();
+            }
+        });
+
+        if (kanaReviewMode) {
+            renderKanaFlashcard(script, advancedOnly, dedicatedReview);
+        } else {
+            List<KanaEntry> entries = dedicatedReview
+                    ? getAllKana(script) : viewModel.getKanaTable(script, advancedOnly);
+            renderKanaChart(entries);
+        }
+
+        if (!dedicatedReview) addLessonCompleteButton();
+    }
+
+    private void renderKanaChart(List<KanaEntry> entries) {
+        String currentSection = "";
+        int index = 0;
+        while (index < entries.size()) {
+            KanaEntry first = entries.get(index);
+            if (!currentSection.equals(first.getSection())) {
+                currentSection = first.getSection();
+                addSectionTitle(currentSection, null, null);
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            int column = 0;
+            String rowKey = first.getRow();
+            String sectionKey = first.getSection();
+            while (index < entries.size()) {
+                KanaEntry entry = entries.get(index);
+                if (!rowKey.equals(entry.getRow()) || !sectionKey.equals(entry.getSection())) break;
+                while (column < entry.getColumn()) {
+                    row.addView(new View(this), kanaCellParams());
+                    column++;
+                }
+                row.addView(kanaCell(entry), kanaCellParams());
+                column++;
+                index++;
+            }
+            while (column < 5) {
+                row.addView(new View(this), kanaCellParams());
+                column++;
+            }
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowParams.bottomMargin = dp(7);
+            pageContent.addView(row, rowParams);
+        }
+    }
+
+    private View kanaCell(KanaEntry entry) {
+        MaterialCardView cell = card(Color.WHITE);
+        cell.setRadius(dp(12));
+        LinearLayout content = vertical(0, dp(8), 0, dp(7));
+        TextView character = text(entry.getCharacter(), 23, COLOR_TEXT, true);
+        character.setGravity(Gravity.CENTER);
+        content.addView(character, fullWidth(34, 0, 0));
+        TextView reading = text(entry.getRomaji(), 11, COLOR_MUTED, false);
+        reading.setGravity(Gravity.CENTER);
+        content.addView(reading, fullWidth(20, 0, 0));
+        cell.addView(content);
+        cell.setContentDescription(entry.getCharacter() + ", " + entry.getRomaji());
+        return cell;
+    }
+
+    private LinearLayout.LayoutParams kanaCellParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(68), 1f);
+        params.leftMargin = dp(2);
+        params.rightMargin = dp(2);
+        return params;
+    }
+
+    private void renderKanaFlashcard(KanaScript script, boolean advancedOnly, boolean dedicatedReview) {
+        List<KanaEntry> entries = dedicatedReview
+                ? getAllKana(script) : viewModel.getKanaTable(script, advancedOnly);
+        if (entries.isEmpty()) {
+            addText("Chưa có nội dung ôn tập cho phần này.", 14, COLOR_MUTED, false, 0, 12);
+            return;
+        }
+        kanaReviewIndex = kanaReviewIndex % entries.size();
+        KanaEntry entry = entries.get(kanaReviewIndex);
+        addText("THẺ " + (kanaReviewIndex + 1) + " / " + entries.size(), 12, COLOR_PRIMARY, true, 0, 10);
+        MaterialCardView card = card(Color.WHITE);
+        LinearLayout content = vertical(dp(16), dp(28), dp(16), dp(24));
+        TextView character = text(entry.getCharacter(), 76, COLOR_TEXT, true);
+        character.setGravity(Gravity.CENTER);
+        content.addView(character, fullWidth(130, 0, 0));
+        if (kanaAnswerVisible) {
+            TextView answer = text(entry.getRomaji(), 24, COLOR_PRIMARY, true);
+            answer.setGravity(Gravity.CENTER);
+            content.addView(answer, fullWidth(48, 0, 0));
+        } else {
+            TextView prompt = text("Hãy đọc chữ này thành tiếng", 14, COLOR_MUTED, false);
+            prompt.setGravity(Gravity.CENTER);
+            content.addView(prompt, fullWidth(48, 0, 0));
+        }
+        card.addView(content);
+        addCard(card, 0, 16);
+        MaterialButton reveal = outlinedButton(kanaAnswerVisible ? "Ẩn cách đọc" : "Hiện cách đọc");
+        pageContent.addView(reveal, fullWidth(50, 0, 10));
+        reveal.setOnClickListener(v -> {
+            kanaAnswerVisible = !kanaAnswerVisible;
+            render();
+        });
+        MaterialButton next = primaryButton("Thẻ tiếp theo");
+        pageContent.addView(next, fullWidth(52, 0, 12));
+        next.setOnClickListener(v -> {
+            kanaReviewIndex = (kanaReviewIndex + 1) % entries.size();
+            kanaAnswerVisible = false;
+            render();
+        });
+    }
+
+    private List<KanaEntry> getAllKana(KanaScript script) {
+        List<KanaEntry> entries = new ArrayList<>(viewModel.getKanaTable(script, false));
+        entries.addAll(viewModel.getKanaTable(script, true));
+        return entries;
+    }
+
+    private void renderCompoundVocabulary() {
+        addText("Ghép kanji thành từ, xem cách đọc rồi tự nhớ nghĩa trước khi lật thẻ.", 14, COLOR_MUTED, false, 0, 12);
+        List<VocabularyItem> words = viewModel.getCompoundVocabulary();
+        for (int i = 0; i < words.size(); i++) {
+            VocabularyItem item = words.get(i);
+            MaterialCardView wordCard = card(Color.WHITE);
+            LinearLayout content = vertical(dp(18), dp(14), dp(18), dp(14));
+            content.addView(text("TỪ GHÉP " + String.format(Locale.ROOT, "%02d", i + 1),
+                    11, COLOR_PRIMARY, true));
+            TextView term = text(item.getTerm(), 28, COLOR_TEXT, true);
+            LinearLayout.LayoutParams termParams = wrap();
+            termParams.topMargin = dp(4);
+            content.addView(term, termParams);
+            content.addView(text(item.getHint(), 14, COLOR_MUTED, false));
+            TextView meaning = text(item.getMeaning(), 16, COLOR_TEXT, true);
+            meaning.setVisibility(View.GONE);
+            LinearLayout.LayoutParams meaningParams = wrap();
+            meaningParams.topMargin = dp(6);
+            content.addView(meaning, meaningParams);
+            MaterialButton reveal = outlinedButton("Hiện nghĩa");
+            LinearLayout.LayoutParams buttonParams = wrap();
+            buttonParams.topMargin = dp(8);
+            content.addView(reveal, buttonParams);
+            reveal.setOnClickListener(v -> {
+                boolean visible = meaning.getVisibility() != View.VISIBLE;
+                meaning.setVisibility(visible ? View.VISIBLE : View.GONE);
+                reveal.setText(visible ? "Ẩn nghĩa" : "Hiện nghĩa");
+            });
+            wordCard.addView(content);
+            addCard(wordCard, 0, 10);
+        }
+        addLessonCompleteButton();
+    }
+
+    private KanaScript selectedKanaScript() {
+        return selectedStudyUnitId.startsWith("katakana")
+                || selectedStudyUnitId.endsWith("katakana")
+                ? KanaScript.KATAKANA : KanaScript.HIRAGANA;
+    }
+
+    private void openKanaReview(KanaScript script) {
+        selectedMode = StudyMode.KANA;
+        selectedStudyUnitId = "kana-review-" + script.name().toLowerCase(Locale.ROOT);
+        kanaReviewMode = true;
+        kanaReviewIndex = 0;
+        kanaAnswerVisible = false;
+        navigate(Screen.MODE);
+    }
+
+    private void openStudyUnit(StudyUnit unit) {
+        if (unit == null) return;
+        if (!viewModel.isStudyUnitUnlocked(unit.getId())) {
+            Toast.makeText(this, "Hoàn thành chặng trước để mở bài này.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        selectedStudyUnitId = unit.getId();
+        selectedMode = unit.getMode();
+        kanaReviewMode = false;
+        kanaReviewIndex = 0;
+        navigate(Screen.MODE);
+    }
+
+    private void addLessonCompleteButton() {
+        MaterialButton complete = primaryButton("Hoàn thành chặng này");
+        pageContent.addView(complete, fullWidth(52, 8, 12));
+        complete.setOnClickListener(v -> {
+            if (selectedStudyUnitId.isEmpty()) {
+                navigate(Screen.LEARN);
+                return;
+            }
+            viewModel.completeUnit(selectedStudyUnitId);
+            Toast.makeText(this, "Đã mở khóa chặng tiếp theo.", Toast.LENGTH_SHORT).show();
+            navigate(Screen.LEARN);
+        });
+    }
+
+    private void renderVocabulary() {
+        List<VocabularyItem> vocabulary = viewModel.getCurrentLanguage().getVocabulary();
+        for (int i = 0; i < vocabulary.size(); i++) {
+            VocabularyItem item = vocabulary.get(i);
+            MaterialCardView wordCard = card(Color.WHITE);
+            LinearLayout content = vertical(dp(18), dp(16), dp(18), dp(16));
+            content.addView(text("TỪ " + String.format(Locale.ROOT, "%02d", i + 1), 11, COLOR_PRIMARY, true));
+            TextView word = text(item.getTerm(), 27, COLOR_TEXT, true);
+            LinearLayout.LayoutParams wordParams = wrap();
+            wordParams.topMargin = dp(5);
+            content.addView(word, wordParams);
+            TextView meaning = text(item.getHint() + " · " + item.getMeaning(), 14, COLOR_MUTED, false);
+            meaning.setVisibility(View.GONE);
+            LinearLayout.LayoutParams meaningParams = wrap();
+            meaningParams.topMargin = dp(4);
+            content.addView(meaning, meaningParams);
+            MaterialButton reveal = outlinedButton("Hiện nghĩa");
+            LinearLayout.LayoutParams buttonParams = wrap();
+            buttonParams.topMargin = dp(10);
+            content.addView(reveal, buttonParams);
+            reveal.setOnClickListener(v -> {
+                meaning.setVisibility(meaning.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                reveal.setText(meaning.getVisibility() == View.VISIBLE ? "Ẩn nghĩa" : "Hiện nghĩa");
+                if (meaning.getVisibility() == View.VISIBLE) meaning.animate().alpha(1f).setDuration(160).start();
+            });
+            wordCard.addView(content);
+            addCard(wordCard, 0, 12);
+        }
+        addCompleteButton();
+    }
+
+    private void renderWriting() {
+        LanguageOption language = viewModel.getCurrentLanguage();
+        addText("Quan sát mẫu, sau đó dùng ngón tay luyện viết.", 14, COLOR_MUTED, false, 0, 12);
+        MaterialCardView practiceCard = card(Color.WHITE);
+        LinearLayout content = vertical(dp(12), dp(12), dp(12), dp(12));
+        TracePracticeView trace = new TracePracticeView(this);
+        trace.setSample(language.getWritingSample());
+        content.addView(trace, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(250)));
+        TextView hint = text(getString(R.string.writing_sample_hint,
+                language.getWritingHint()), 14, COLOR_MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        content.addView(hint, fullWidth(36, 0, 0));
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        MaterialButton clear = outlinedButton("Xóa nét");
+        actions.addView(clear);
+        content.addView(actions);
+        clear.setOnClickListener(v -> trace.clear());
+        practiceCard.addView(content);
+        addCard(practiceCard, 0, 14);
+        addCompleteButton();
+    }
+
+    private void renderTopics() {
+        addText("Chọn tình huống gần gũi để học từ và mẫu câu.", 14, COLOR_MUTED, false, 0, 12);
+        String[] topics = {"Chào hỏi & làm quen", "Du lịch & phương hướng", "Món ăn & gọi món", "Mua sắm hàng ngày"};
+        String[] subtitles = {"12 từ · 5 mẫu câu", "18 từ · 6 mẫu câu", "15 từ · 4 mẫu câu", "14 từ · 5 mẫu câu"};
+        String[] symbols = {"☀", "✈", "♡", "◇"};
+        for (int i = 0; i < topics.length; i++) {
+            final String topic = topics[i];
+            addSimpleCard(symbols[i], topic, subtitles[i], () -> new AlertDialog.Builder(this)
+                    .setTitle(topic)
+                    .setMessage("Bài học gồm từ vựng, mẫu câu giao tiếp và bài luyện nghe ngắn.")
+                    .setPositiveButton("Bắt đầu", (dialog, which) -> openMode(StudyMode.VOCABULARY))
+                    .setNegativeButton("Để sau", null)
+                    .show());
+        }
+        if ("topic-ja".equals(selectedStudyUnitId)) addLessonCompleteButton();
+    }
+
+    private void renderReviewMode() {
+        addText("Ôn lại những từ đã học gần đây.", 15, COLOR_MUTED, false, 0, 14);
+        addModeCard(StudyMode.VOCABULARY, "Ôn 5 từ vựng gần nhất", () -> openMode(StudyMode.VOCABULARY));
+        addModeCard(StudyMode.WRITING, "Luyện lại các từ viết chưa chuẩn", () -> openMode(StudyMode.WRITING));
+        addCompleteButton();
+    }
+
+    private void renderExam() {
+        List<VocabularyItem> vocabulary = viewModel.getCurrentLanguage().getVocabulary();
+        examQuestionCount = Math.min(3, vocabulary.size());
+        if (examQuestionIndex >= examQuestionCount) {
+            showExamResult();
+            return;
+        }
+        VocabularyItem current = vocabulary.get(examQuestionIndex);
+        VocabularyItem next = vocabulary.get((examQuestionIndex + 1) % vocabulary.size());
+        VocabularyItem previous = vocabulary.get((examQuestionIndex + vocabulary.size() - 1) % vocabulary.size());
+        String[] choices = {next.getMeaning(), current.getMeaning(), previous.getMeaning()};
+        addText("CÂU " + (examQuestionIndex + 1) + " / " + examQuestionCount, 12, COLOR_PRIMARY, true, 0, 8);
+        MaterialCardView questionCard = card(Color.WHITE);
+        TextView questionText = text("“" + current.getTerm() + "” có nghĩa là gì?", 22, COLOR_TEXT, true);
+        questionText.setPadding(dp(20), dp(24), dp(20), dp(24));
+        questionCard.addView(questionText);
+        addCard(questionCard, 0, 20);
+        for (int i = 0; i < choices.length; i++) {
+            final int answer = i;
+            MaterialButton choice = outlinedButton(choices[i]);
+            choice.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            pageContent.addView(choice, fullWidth(54, 0, 10));
+            choice.setOnClickListener(v -> {
+                if (answer == 1) examScore++;
+                examQuestionIndex++;
+                render();
+            });
+        }
+    }
+
+    private void showExamResult() {
+        addText("Hoàn thành bài kiểm tra 🎉", 22, COLOR_TEXT, true, 0, 10);
+        addText("Bạn trả lời đúng " + examScore + " / " + examQuestionCount + " câu.", 16, COLOR_MUTED, false, 0, 18);
+        MaterialCardView result = card(0xFFEAE8FF);
+        TextView score = text(examScore + "/" + examQuestionCount, 48, COLOR_PRIMARY, true);
+        score.setGravity(Gravity.CENTER);
+        result.addView(score, fullWidth(150, 8, 8));
+        addCard(result, 0, 20);
+        MaterialButton finish = primaryButton("Hoàn thành");
+        pageContent.addView(finish, fullWidth(52, 0, 0));
+        finish.setOnClickListener(v -> {
+            List<StudyUnit> units = currentUnits();
+            if (!units.isEmpty()) viewModel.completeUnit(units.get(units.size() - 1).getId());
+            navigate(Screen.HOME);
+        });
+    }
+
+    private void renderSettings() {
+        addText("Tùy chỉnh trải nghiệm học của bạn.", 15, COLOR_MUTED, false, 0, 16);
+        addSimpleCard("🌐", "Ngôn ngữ đang học", currentLanguageName(), this::showLanguageDialog);
+        addSimpleCard("🔔", "Nhắc nhở học tập", "Mỗi ngày lúc 19:00", () ->
+                Toast.makeText(this, "Tính năng nhắc nhở sẽ sớm có mặt.", Toast.LENGTH_SHORT).show());
+        addSimpleCard("ℹ", "Về Kotoba", "Phiên bản 1.0 · Học mỗi ngày", () ->
+                new AlertDialog.Builder(this).setTitle("Kotoba")
+                        .setMessage("Ứng dụng học ngoại ngữ với lộ trình từ vựng, luyện viết, chủ đề, ôn tập và bài kiểm tra.")
+                        .setPositiveButton("Đóng", null).show());
+    }
+
+    private void showLanguageDialog() {
+        List<LanguageOption> languages = viewModel.getLanguages();
+        List<String> labels = new ArrayList<>();
+        for (LanguageOption language : languages) {
+            labels.add(language.getFlag() + "  " + language.getName() + " (" + language.getNativeName() + ")");
+        }
+        String[] options = labels.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Chọn ngôn ngữ")
+                .setItems(options, (dialog, which) -> viewModel.selectLanguage(languages.get(which).getCode()))
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    private void addCompleteButton() {
+        MaterialButton complete = primaryButton("Đánh dấu đã học");
+        pageContent.addView(complete, fullWidth(52, 4, 8));
+        complete.setOnClickListener(v -> {
+            for (StudyUnit unit : currentUnits()) {
+                if (unit.getMode() == selectedMode) {
+                    viewModel.completeUnit(unit.getId());
+                    break;
+                }
+            }
+            Toast.makeText(this, "Đã lưu tiến độ học tập", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void addModeCard(StudyMode mode, String subtitle, Runnable action) {
+        addSimpleCard(mode.getSymbol(), mode.getTitle(), subtitle, action);
+    }
+
+    private void addSimpleCard(String symbol, String title, String subtitle, Runnable action) {
+        MaterialCardView card = card(Color.WHITE);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        TextView badge = text(symbol, 21, COLOR_PRIMARY, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setBackgroundTintList(null);
+        badge.setBackgroundColor(0xFFEAE8FF);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout labels = vertical(dp(12), 0, 0, 0);
+        labels.addView(text(title, 16, COLOR_TEXT, true));
+        TextView detail = text(subtitle, 13, COLOR_MUTED, false);
+        LinearLayout.LayoutParams detailParams = wrap();
+        detailParams.topMargin = dp(3);
+        labels.addView(detail, detailParams);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView arrow = text("›", 28, COLOR_MUTED, false);
+        row.addView(arrow);
+
+        card.addView(row);
+        addCard(card, 0, 10);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> action.run());
+    }
+
+    private void addStatCard(String label, String value, String hint, String symbol) {
+        MaterialCardView stat = card(Color.WHITE);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout texts = vertical(0, 0, 0, 0);
+        texts.addView(text(label, 14, COLOR_MUTED, false));
+        TextView number = text(value, 24, COLOR_TEXT, true);
+        LinearLayout.LayoutParams numberParams = wrap();
+        numberParams.topMargin = dp(2);
+        texts.addView(number, numberParams);
+        TextView description = text(hint, 12, COLOR_MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = wrap();
+        descriptionParams.topMargin = dp(2);
+        texts.addView(description, descriptionParams);
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView icon = text(symbol, 26, COLOR_PRIMARY, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackgroundColor(0xFFEAE8FF);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        stat.addView(row);
+        addCard(stat, 0, 10);
+    }
+
+    private void addSectionTitle(String title, String actionText, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(18), 0, dp(10));
+        row.addView(text(title, 18, COLOR_TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        if (actionText != null) {
+            TextView actionView = text(actionText, 13, COLOR_PRIMARY, true);
+            row.addView(actionView);
+            actionView.setOnClickListener(v -> action.run());
+        }
+        pageContent.addView(row);
+    }
+
+    private void addText(String value, int size, int color, boolean bold, int top, int bottom) {
+        TextView text = text(value, size, color, bold);
+        LinearLayout.LayoutParams params = wrap();
+        params.topMargin = dp(top);
+        params.bottomMargin = dp(bottom);
+        pageContent.addView(text, params);
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        if (bold) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return text;
+    }
+
+    private LinearLayout vertical(int left, int top, int right, int bottom) {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(left, top, right, bottom);
+        return layout;
+    }
+
+    private MaterialCardView card(int color) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(color);
+        card.setRadius(dp(22));
+        card.setCardElevation(dp(1));
+        card.setStrokeWidth(dp(1));
+        card.setStrokeColor(0xFFEDEDF3);
+        return card;
+    }
+
+    private void addCard(View card, int top, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(top);
+        params.bottomMargin = dp(bottom);
+        pageContent.addView(card, params);
+    }
+
+    private MaterialButton primaryButton(String label) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(label);
+        button.setTextSize(15);
+        button.setTextColor(Color.WHITE);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(COLOR_PRIMARY));
+        button.setCornerRadius(dp(16));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        return button;
+    }
+
+    private MaterialButton outlinedButton(String label) {
+        MaterialButton button = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(label);
+        button.setTextColor(COLOR_PRIMARY);
+        button.setCornerRadius(dp(14));
+        button.setStrokeColor(android.content.res.ColorStateList.valueOf(0xFFD8D5F2));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams fullWidth(int height, int top, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(height));
+        params.topMargin = dp(top);
+        params.bottomMargin = dp(bottom);
+        return params;
+    }
+
+    private LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private List<StudyUnit> currentUnits() {
+        List<StudyUnit> units = viewModel.getStudyUnits().getValue();
+        return units == null ? new ArrayList<>() : units;
+    }
+
+    private String currentLanguageCode() {
+        String code = viewModel.getLanguageCode().getValue();
+        return code == null ? "ja" : code;
+    }
+
+    private String currentLanguageName() {
+        for (LanguageOption language : viewModel.getLanguages()) {
+            if (language.getCode().equals(currentLanguageCode())) return language.getName();
+        }
+        return "Tiếng Nhật";
+    }
+
+    private int valueOrZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private void openMode(StudyMode mode) {
+        if ("ja".equals(currentLanguageCode())) {
+            for (StudyUnit unit : currentUnits()) {
+                if (unit.getMode() == mode) {
+                    if (viewModel.isStudyUnitUnlocked(unit.getId())) {
+                        openStudyUnit(unit);
+                    } else if (mode == StudyMode.REVIEW) {
+                        selectedMode = mode;
+                        selectedStudyUnitId = "";
+                        navigate(Screen.MODE);
+                    } else {
+                        Toast.makeText(this, "Học theo lộ trình để mở phần này.", Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+            }
+        }
+        selectedMode = mode;
+        selectedStudyUnitId = "";
+        navigate(Screen.MODE);
+    }
+
+    private StudyUnit findStudyUnit(String unitId) {
+        for (StudyUnit unit : currentUnits()) {
+            if (unit.getId().equals(unitId)) return unit;
+        }
+        return null;
+    }
+
+    private void openNextLesson() {
+        for (StudyUnit unit : currentUnits()) {
+            if (!viewModel.isStudyUnitCompleted(unit.getId())
+                    && viewModel.isStudyUnitUnlocked(unit.getId())) {
+                openStudyUnit(unit);
+                return;
+            }
+        }
+    }
+
+    private void startExam() {
+        examQuestionIndex = 0;
+        examScore = 0;
+        currentScreen = Screen.EXAM;
+        render();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Kotoba</string>
+    <string name="language_selector">%1$s  %2$s</string>
+    <string name="writing_sample_hint">Mẫu: %1$s</string>
+    <string name="home_learn_now">Học ngay</string>
+    <plurals name="completed_count">
+        <item quantity="one">%1$d bài đã hoàn thành</item>
+        <item quantity="other">%1$d bài đã hoàn thành</item>
+    </plurals>
+</resources>
